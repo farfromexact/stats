@@ -21,7 +21,7 @@ from portfolio_data import (
     snapshot_parquet_dir,
     snapshot_parquet_manifest_path,
 )
-from scripts.build_snapshot_parquet import build_snapshot_parquet
+from scripts.build_snapshot_parquet import build_snapshot_parquet, retain_monthly_and_latest_interim
 
 
 class ParquetSnapshotLoaderTest(unittest.TestCase):
@@ -88,7 +88,7 @@ class ParquetSnapshotLoaderTest(unittest.TestCase):
         self.assertEqual(len(validation), 2)
         self.assertEqual(available_snapshots(data), ["2026-06-30", "2026-07-16"])
 
-    def test_builder_retains_monthly_history_and_only_latest_interim(self):
+    def test_builder_retains_monthly_history_and_latest_four_interim_dates(self):
         self.write_snapshot(16.0, self.data_dir / "snapshot 20260716.xlsx")
         self.write_snapshot(23.0, self.data_dir / "snapshot 20260723.xlsx")
         self.write_snapshot(31.0, self.data_dir / "snapshot 20260731.xlsx")
@@ -98,17 +98,31 @@ class ParquetSnapshotLoaderTest(unittest.TestCase):
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         self.assertEqual(
             [entry["snapshot_date"] for entry in manifest["snapshots"]],
-            ["2026-06-30", "2026-07-23", "2026-07-31"],
+            ["2026-06-30", "2026-07-16", "2026-07-23", "2026-07-31"],
         )
 
         self.write_snapshot(6.0, self.data_dir / "snapshot 20260806.xlsx")
+        self.write_snapshot(13.0, self.data_dir / "snapshot 20260813.xlsx")
+        self.write_snapshot(20.0, self.data_dir / "snapshot 20260820.xlsx")
         build_snapshot_parquet(self.data_dir)
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         self.assertEqual(
             [entry["snapshot_date"] for entry in manifest["snapshots"]],
-            ["2026-06-30", "2026-07-31", "2026-08-06"],
+            ["2026-06-30", "2026-07-23", "2026-07-31", "2026-08-06", "2026-08-13", "2026-08-20"],
         )
-        self.assertFalse((snapshot_parquet_dir(self.data_dir) / "2026-07-23.parquet").exists())
+        self.assertFalse((snapshot_parquet_dir(self.data_dir) / "2026-07-16.parquet").exists())
+        # Repeated builds and duplicate source/manifest dates do not shrink the window.
+        build_snapshot_parquet(self.data_dir)
+        self.assertEqual(json.loads(manifest_path.read_text(encoding="utf-8"))["snapshots"], manifest["snapshots"])
+
+    def test_retention_counts_distinct_dates_and_preserves_month_ends(self):
+        dates = ["2026-10-22", "2026-10-29", "2026-11-05", "2026-11-12"]
+        entries = [{"snapshot_date": d, "snapshot_status": "interim"} for d in dates]
+        official = {"snapshot_date": "2026-10-31", "snapshot_status": "official"}
+        self.assertEqual(len(retain_monthly_and_latest_interim(entries + [official])), 5)
+        retained = retain_monthly_and_latest_interim(entries + [official], ["2026-11-19"] * 3)
+        self.assertEqual([e["snapshot_date"] for e in retained],
+                         ["2026-10-29", "2026-10-31", "2026-11-05", "2026-11-12"])
 
     def test_load_snapshots_works_without_excel_sources(self):
         build_snapshot_parquet(self.data_dir)

@@ -61,7 +61,7 @@ class MonthlyMonitorImportTest(unittest.TestCase):
                 for field, total in zip(['full_market_value','finance_income_mtd','comprehensive_income_mtd'], totals):
                     self.assertAlmostEqual(float(frame[field].sum()), total, places=7)
 
-    def test_committed_bundle_keeps_monthly_history_and_latest_weekly_snapshot(self):
+    def test_committed_bundle_keeps_monthly_history_and_latest_four_weekly_snapshots(self):
         manifest_path = Path(__file__).resolve().parents[1] / 'data/snapshot_parquet' / 'manifest.json'
         manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
         weekly = [
@@ -69,8 +69,9 @@ class MonthlyMonitorImportTest(unittest.TestCase):
             if entry['source_file_name'].startswith('固收类资产')
         ]
 
-        self.assertEqual([entry['snapshot_date'] for entry in weekly], ['2026-11-12'])
-        self.assertEqual(len(manifest['snapshots']), 24)
+        weekly_dates = ['2026-10-29', '2026-11-05', '2026-11-12', '2026-11-19']
+        self.assertEqual([entry['snapshot_date'] for entry in weekly], weekly_dates)
+        self.assertEqual(len(manifest['snapshots']), 27)
         october = next(entry for entry in manifest['snapshots'] if entry['snapshot_date'] == '2026-10-31')
         self.assertEqual(october['snapshot_status'], 'official')
         october_frame = pd.read_parquet(manifest_path.parent / october['parquet_file'])
@@ -84,7 +85,7 @@ class MonthlyMonitorImportTest(unittest.TestCase):
             self.assertAlmostEqual(float(october_frame[field].sum()), total, places=7)
         self.assertTrue(
             all(
-                entry['snapshot_status'] == 'official' or entry['snapshot_date'] == '2026-11-12'
+                entry['snapshot_status'] == 'official' or entry['snapshot_date'] in weekly_dates
                 for entry in manifest['snapshots']
             )
         )
@@ -92,6 +93,19 @@ class MonthlyMonitorImportTest(unittest.TestCase):
             {path.name for path in manifest_path.parent.glob('*.parquet')},
             {entry['parquet_file'] for entry in manifest['snapshots']},
         )
+
+    def test_20261119_source_controls(self):
+        path = Path(__file__).resolve().parents[1] / 'data/snapshot_parquet/2026-11-19.parquet'
+        frame = pd.read_parquet(path)
+        self.assertEqual(len(frame), 18450)
+        self.assertEqual(frame.snapshot_date.unique().tolist(), ['2026-11-19'])
+        self.assertTrue(frame.source_row_no.is_unique)
+        for field, total in {
+            'full_market_value': 8335.4397992614,
+            'finance_income_mtd': 4.2466193914,
+            'comprehensive_income_mtd': 4.8543711251,
+        }.items():
+            self.assertAlmostEqual(float(frame[field].sum()), total, places=7)
 
     def test_import_is_parquet_only_preserves_overlap_and_is_idempotent(self):
         root = Path(__file__).resolve().parents[1]/'test_tmp'/uuid.uuid4().hex

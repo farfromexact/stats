@@ -56,11 +56,14 @@ def _load_existing_entries(output_dir: Path) -> list[dict]:
     return entries
 
 
+INTERIM_SNAPSHOT_RETENTION = 4
+
+
 def retain_monthly_and_latest_interim(
     entries: list[dict],
     additional_interim_dates: list[str] | None = None,
 ) -> list[dict]:
-    """Keep every month-end entry and only the latest interim entry.
+    """Keep every month-end entry and the latest four distinct interim dates.
 
     ``additional_interim_dates`` lets a build consider newly arrived local
     source files before they have been written to the manifest.  This keeps
@@ -74,12 +77,12 @@ def retain_monthly_and_latest_interim(
         if str(entry.get("snapshot_status", "")) == SNAPSHOT_STATUS_INTERIM
     ]
     interim_dates.extend(str(date) for date in (additional_interim_dates or []) if date)
-    latest_interim_date = max(interim_dates, default=None)
+    latest_interim_dates = set(sorted(set(interim_dates))[-INTERIM_SNAPSHOT_RETENTION:])
     retained = [
         entry
         for entry in entries
         if str(entry.get("snapshot_status", "")) != SNAPSHOT_STATUS_INTERIM
-        or str(entry.get("snapshot_date", "")) == latest_interim_date
+        or str(entry.get("snapshot_date", "")) in latest_interim_dates
     ]
     return sorted(retained, key=lambda entry: str(entry.get("snapshot_date", "")))
 
@@ -100,15 +103,16 @@ def build_snapshot_parquet(data_dir: Path = DATA_DIR, output_dir: Path | None = 
         and _snapshot_status(snapshot_date) == SNAPSHOT_STATUS_INTERIM
     ]
     existing_entries = retain_monthly_and_latest_interim(existing_entries, source_interim_dates)
-    latest_interim_date = max(
-        source_interim_dates
-        + [
-            str(entry["snapshot_date"])
-            for entry in existing_entries
-            if str(entry.get("snapshot_status", "")) == SNAPSHOT_STATUS_INTERIM
-        ],
-        default=None,
-    )
+    latest_interim_dates = {
+        entry["snapshot_date"]
+        for entry in retain_monthly_and_latest_interim(
+            existing_entries + [
+                {"snapshot_date": date, "snapshot_status": SNAPSHOT_STATUS_INTERIM}
+                for date in source_interim_dates
+            ]
+        )
+        if entry.get("snapshot_status") == SNAPSHOT_STATUS_INTERIM
+    }
     entries_by_date = {str(entry["snapshot_date"]): entry for entry in existing_entries}
     frames_to_write: dict[str, object] = {}
     written_snapshot_dates: set[str] = set()
@@ -121,7 +125,7 @@ def build_snapshot_parquet(data_dir: Path = DATA_DIR, output_dir: Path | None = 
         written_snapshot_dates.add(snapshot_date)
         if (
             _snapshot_status(snapshot_date) == SNAPSHOT_STATUS_INTERIM
-            and snapshot_date != latest_interim_date
+            and snapshot_date not in latest_interim_dates
         ):
             continue
 
