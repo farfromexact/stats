@@ -1,5 +1,5 @@
 {
-  "created_at": "2026-12-03T08:16:19.638246+00:00",
+  "created_at": "2026-12-04T10:35:13.891270+00:00",
   "manifest_version": "snapshot-parquet-v3",
   "snapshots": [
     {
@@ -430,20 +430,6 @@
       "source_rows": 17539
     },
     {
-      "comprehensive_income_mtd": 44.69210354,
-      "finance_income_mtd": 22.5355176499,
-      "full_market_value": 8314.487539311402,
-      "parquet_file": "2026-11-05.parquet",
-      "parquet_file_hash": "f01760cb132a3c041290b8b095e83dd4052e7d7aafd1fe2202cc1440be359691",
-      "sheet_name": "Pivot Cache",
-      "snapshot_date": "2026-11-05",
-      "snapshot_month": "2026-11",
-      "snapshot_status": "interim",
-      "source_file_hash": "3b53cea39d8338a0eed2147481f52fc8fa785ccdd96a45b3681c4e8ed1f96640",
-      "source_file_name": "固收类资产（截至20261105）(1).xlsx",
-      "source_rows": 17784
-    },
-    {
       "comprehensive_income_mtd": 25.2122990371,
       "finance_income_mtd": 23.4022129648,
       "full_market_value": 8335.227518071799,
@@ -498,6 +484,20 @@
       "source_file_hash": "30c5ef1392af4cd42bd6ddbd90b069a68f8d8929c08d54e68baa5d23f480e5d7",
       "source_file_name": "组合管理宽表-新准则时点 20261130.xlsx",
       "source_rows": 18941
+    },
+    {
+      "comprehensive_income_mtd": 16.3747450625,
+      "finance_income_mtd": 8.0096263257,
+      "full_market_value": 8359.8360002403,
+      "parquet_file": "2026-12-03.parquet",
+      "parquet_file_hash": "f7725edd6f474a6510f9aad627796432291affeda78d83b3fe73d7c39fef67a8",
+      "sheet_name": "Pivot Cache",
+      "snapshot_date": "2026-12-03",
+      "snapshot_month": "2026-12",
+      "snapshot_status": "interim",
+      "source_file_hash": "7b3dbe9ab459fea8404cbd3bc7b130340f569bc670feee4f0ceda46e3fbffd4a",
+      "source_file_name": "固收类资产（截至20261203）.xlsx",
+      "source_rows": 19076
     }
   ]
 }
