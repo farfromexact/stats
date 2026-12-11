@@ -633,31 +633,31 @@ class StrategyBookActualSnapshotTest(unittest.TestCase):
             },
         )
 
-    def test_20261112_control_totals_from_committed_parquet(self):
+    def test_20261130_control_totals_from_committed_parquet(self):
         data, _, errors = _load_parquet_snapshots(DATA_DIR, [])
         self.assertIsNotNone(data)
         self.assertEqual(errors, [])
-        summary = strategy_book_summary(data, "2026-11-12", "年初以来")
+        summary = strategy_book_summary(data, "2026-11-30", "年初以来")
         actual = dict(zip(summary["strategy_book"], summary["full_market_value_current"]))
         expected = {
-            "固收-配置盘": 5343.404244,
-            "固收-交易盘": 996.857239,
-            "非标": 231.356188,
-            "权益-配置盘": 414.422792,
-            "权益-交易盘": 334.750501,
-            "人保固收": 123.278988,
-            "泰康固收": 48.004919,
-            "中信建投固收": 7.536682,
-            "中邮证券固收": 7.501428,
-            "富国权益": 4.237421,
-            "华泰权益": 4.674988,
-            "华夏基金权益": 4.343456,
-            "国泰海通权益": 4.041337,
-            "大成基金权益": 2.890022,
-            "广发基金权益": 2.344258,
-            "太平资产香港": 4.244712,
-            "太保投资香港": 12.728733,
-            "国寿富兰克林": 8.296113,
+            "固收-配置盘": 5351.836571,
+            "固收-交易盘": 971.815844,
+            "非标": 231.678583,
+            "权益-配置盘": 393.278356,
+            "权益-交易盘": 121.946311,
+            "人保固收": 122.445258,
+            "泰康固收": 55.674333,
+            "中信建投固收": 7.515474,
+            "中邮证券固收": 7.480821,
+            "富国权益": 4.146750,
+            "华泰权益": 4.758277,
+            "华夏基金权益": 4.276720,
+            "国泰海通权益": 3.942415,
+            "大成基金权益": 2.898309,
+            "广发基金权益": 2.404739,
+            "太平资产香港": 4.204136,
+            "太保投资香港": 13.066721,
+            "国寿富兰克林": 8.282507,
         }
         for label, value in expected.items():
             self.assertAlmostEqual(actual[label], value, places=2)

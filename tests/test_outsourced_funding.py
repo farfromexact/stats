@@ -36,16 +36,16 @@ class OutsourcedFundingTest(unittest.TestCase):
         self.assertEqual(result.avg_capital_ytd.iloc[2], 3.)
 
     def test_actual_six_accounts_match_across_summary_and_peer_trend(self):
-        snapshot_date = "2026-11-12"
+        snapshot_date = "2026-11-30"  # Official month-end survives interim retention.
         raw = pd.read_parquet(f"data/snapshot_parquet/{snapshot_date}.parquet")
         original = raw.copy(deep=True)
         rows = build_manager_attribution_rows(raw)
         audit = funding_capital_audit(rows, snapshot_date).set_index("strategy_book")
         self.assertEqual(len(audit), 6)
-        expected = {"华泰权益": -0.06508270, "富国权益": -0.14892658, "华夏基金权益": -0.13033415, "国泰海通权益": -0.19774212, "大成基金权益": -0.03583821, "广发基金权益": -0.20885824}
+        expected = {"华泰权益": -0.04839867, "富国权益": -0.16422986, "华夏基金权益": -0.14373021, "国泰海通权益": -0.21871143, "大成基金权益": -0.03316707, "广发基金权益": -0.19053943}
         for book, value in expected.items():
             self.assertAlmostEqual(audit.loc[book, "funding_return"], value, places=5)
-        for book, capital in {"大成基金权益": 3.06874037, "广发基金权益": 3.13964892}.items():
+        for book, capital in {"大成基金权益": 3.06604491, "广发基金权益": 3.12408558}.items():
             self.assertAlmostEqual(audit.loc[book, "avg_capital_ytd"], capital, places=5)
         summary = manager_attribution_summary(rows, snapshot_date, "权益").set_index("attribution_entity_name")
         trend, _ = position_peer_history(rows, snapshot_date, "权益")
