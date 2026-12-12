@@ -18,10 +18,9 @@ from app import (
     render_manager_comparison_table,
     render_manager_contribution_ranking,
     render_manager_exited_holdings,
-    render_action_cards,
     render_filter_pills,
-    sidebar_nav,
 )
+from review_navigation import PAGES, RELATED
 
 
 class ManagerAttributionViewsTest(unittest.TestCase):
@@ -252,22 +251,11 @@ class ManagerAttributionViewsTest(unittest.TestCase):
         self.assertIn("2026-06-30", caption.call_args.args[0])
 
     def test_retired_manager_breakdown_is_removed_from_navigation(self):
-        with patch("app.st.markdown") as markdown:
-            sidebar_nav()
-
-        navigation = markdown.call_args.args[0]
-        self.assertIn('href="#manager-attribution"', navigation)
-        self.assertNotIn('href="#manager-breakdown"', navigation)
-        self.assertNotIn("品种内投资经理/受托机构拆解", navigation)
-        self.assertNotIn('href="#asset-evidence"', navigation)
-
-        with patch("app.st.markdown") as markdown:
-            render_action_cards()
-        action_cards = markdown.call_args.args[0]
-        self.assertIn('href="#manager-attribution"', action_cards)
-        self.assertIn("看经理归因", action_cards)
-        self.assertNotIn('href="#manager-breakdown"', action_cards)
-        self.assertNotIn('href="#asset-evidence"', action_cards)
+        self.assertEqual(PAGES["manager-attribution"], "投资经理 / 受托方归因")
+        self.assertIn("manager-attribution", RELATED["asset-class-overview"])
+        self.assertNotIn("manager-breakdown", PAGES)
+        self.assertNotIn("品种内投资经理/受托机构拆解", PAGES.values())
+        self.assertNotIn("asset-evidence", PAGES)
 
     def test_filter_pills_drop_retired_asset_and_manager_filters(self):
         with patch("app.st.markdown") as markdown:
@@ -275,12 +263,13 @@ class ManagerAttributionViewsTest(unittest.TestCase):
                 "2026-08-06",
                 YEAR_TO_DATE_MODE,
                 "2026-07-31",
-                "传统",
+                "overview",
             )
 
         rendered = markdown.call_args.args[0]
         self.assertIn("当前视角", rendered)
-        self.assertIn("账户", rendered)
+        self.assertIn("全组合", rendered)
+        self.assertNotIn("账户", rendered)
         self.assertNotIn("投资品种", rendered)
         self.assertNotIn("投资经理/受托机构", rendered)
 
@@ -288,11 +277,10 @@ class ManagerAttributionViewsTest(unittest.TestCase):
         source = inspect.getsource(app_module.main)
         dashboard_source = inspect.getsource(app_module.render_manager_attribution_dashboard)
 
-        self.assertIn('section_anchor("manager-attribution")', source)
-        self.assertIn('st.subheader("投资经理 / 受托方归因")', source)
+        self.assertIn('page == "manager-attribution"', source)
         self.assertIn("render_manager_attribution_dashboard", source)
         self.assertIn(
-            "render_manager_attribution_dashboard(data, current_month, comparison_mode, prior_month)",
+            "data, current_month, comparison_mode, prior_month,",
             source,
         )
         self.assertIn("comparison_mode == SNAPSHOT_COMPARISON_MODE", dashboard_source)
