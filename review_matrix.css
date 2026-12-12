@@ -1,0 +1,86 @@
+.matrix {
+  --ink:#152F50; --line:#E1E9F2; --blue:#3869CF; --soft:#FAFCFF;
+  --muted:#526B88; --focus:#EBF2FF;
+  color:var(--ink); background:#fff; border:1px solid var(--line);
+  border-radius:9px; overflow:hidden; font:13px/1.5 "Segoe UI","Microsoft YaHei",sans-serif;
+  font-variant-numeric:tabular-nums; container-type:inline-size;
+}
+.matrix * { box-sizing:border-box }
+.matrix :is(.toolbar,.legend,.details) {
+  display:flex; align-items:center; flex-wrap:wrap; padding:8px 13px; gap:5px 12px;
+}
+.matrix .toolbar { gap:4px; padding:10px 13px 4px }
+.matrix .toolbar strong { margin-right:auto; font-size:15px }
+.matrix button {
+  border:0; background:none; color:inherit; padding:0; cursor:pointer;
+  font:inherit; font-variant-numeric:tabular-nums; transition:background-color .15s, box-shadow .15s;
+}
+.matrix button:focus-visible { outline:2px solid var(--blue); outline-offset:-2px }
+.matrix :is(.switch,.expand) { padding:5px 9px; border-radius:5px; color:var(--muted) }
+.matrix .expand { color:var(--blue); border:1px solid #d4e0fa }
+.matrix :is(.switch,.expand):hover { background:var(--focus) }
+.matrix .switch[aria-pressed=true] { background:var(--blue); color:white; font-weight:600 }
+.matrix :is(.legend,.note) { color:var(--muted); font-size:12px }
+.matrix .guide { color:var(--blue); margin-left:auto }
+.matrix .details {
+  padding:10px 13px; gap:6px 20px; background:#F1F6FE;
+  border-block:1px solid #DCE8F8; min-height:62px;
+}
+.matrix .details strong { flex:1 1 148px; overflow-wrap:anywhere; font-size:14px }
+.matrix .details small { display:block; font-size:12px; color:var(--muted) }
+.matrix .details b { display:block; font-size:14px }
+.matrix .scroll { position:relative; overflow:auto; max-height:482px; scrollbar-color:#c0cfe3 #f5f8fd }
+.matrix table { width:100%; border-spacing:0; border-collapse:separate; text-align:center }
+.matrix th {
+  background:var(--soft); font-weight:600; padding:7px 6px; min-width:78px;
+  font-size:12px; border-bottom:1px solid var(--line); color:var(--muted);
+}
+.matrix thead th { position:sticky; top:0; z-index:2 }
+.matrix .name {
+  position:sticky; left:0; z-index:1; text-align:left; border-right:1px solid var(--line);
+  min-width:112px; max-width:165px; padding:5px 10px; color:var(--ink);
+}
+.matrix thead .name { z-index:3; color:var(--muted) }
+.matrix .dot { display:inline-block; height:8px; width:8px; margin-right:5px; border-radius:2px }
+.matrix .bar-head { min-width:180px; width:40% }
+.matrix :is(.focused,.sorted,.chosen) .name, .matrix th:is(.focused,.sorted) {
+  background:var(--focus); color:#1F53B6;
+}
+.matrix .chosen .name { box-shadow:inset 3px 0 var(--blue) }
+.matrix td { padding:1px; border-bottom:1px solid #F1F5FA }
+.matrix .tile,.matrix .bars {
+  width:100%; display:block; min-height:29px; padding:4px 5px;
+  border-radius:3px; font-size:12px; font-weight:600; white-space:nowrap;
+}
+.matrix .tile.empty { color:#95A7BC; background:var(--soft) }
+.matrix .tile.active,.matrix .bars.active { box-shadow:inset 0 0 0 2px #173E84,inset 0 0 0 3px #fff }
+.matrix .pinned.active { box-shadow:inset 0 0 0 2px #BF8429,inset 0 0 0 3px #fff }
+.matrix .bars { display:flex; align-items:center; gap:7px; padding-inline:9px }
+.matrix .bars b { min-width:54px; text-align:right }
+.matrix .track {
+  display:flex; position:relative; flex:1; height:12px; background:#F0F4FA;
+  overflow:hidden; border-radius:3px;
+}
+.matrix .segment { height:100%; transition:filter .14s }
+.matrix .segment:hover { filter:brightness(1.13) }
+.matrix .split .segment { position:absolute }
+.matrix .split::after { content:""; position:absolute; left:50%; height:100%; border-left:1px solid #7285A2 }
+.matrix .note { padding:8px 12px; border-top:1px solid var(--line) }
+@container(max-width:850px) {
+  .matrix .toolbar strong { flex-basis:100% }
+  .matrix .details { gap:5px 14px }
+  .matrix .details strong { flex-basis:100% }
+  .matrix .guide { margin-left:0 }
+}
+@container(max-width:480px) {
+  .matrix .name { min-width:88px; max-width:109px; padding:4px }
+  .matrix .bar-head { min-width:148px }
+  .matrix .scroll { max-height:400px }
+  .matrix .details { display:grid; grid-template-columns:repeat(3,1fr); gap:5px }
+  .matrix .details strong { grid-column:1/-1 }
+  .matrix .details b { font-size:12px; overflow-wrap:anywhere }
+  .matrix :is(.tile,.bars) { min-height:36px }
+}
+@media(prefers-reduced-motion:reduce) {
+  .matrix * { transition:none!important }
+}

@@ -1,0 +1,73 @@
+.history {
+  --ink: #152f50;
+  --muted: #596e88;
+  --blue: #3869cf;
+  --amber: #bf8429;
+  --gain: #008d85;
+  --loss: #d6554b;
+  --grid: #e1e9f2;
+  color: var(--ink);
+  background: #fafcff;
+  font: 13px/1.4 "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-variant-numeric: tabular-nums;
+  border: 1px solid var(--grid);
+  border-radius: 12px;
+  padding: 0 14px;
+  container-type: inline-size;
+}
+.bar, .group, .choices, footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.bar, footer {
+  justify-content: space-between;
+  border-top: 1px solid var(--grid);
+  padding: 10px 0;
+}
+.bar:first-child { border-top: none }
+.group { gap: 6px }
+.numbers { color: var(--muted); gap: 6px 18px }
+h4 { color: var(--ink); margin: 0; font-size: 15px }
+b { font-size: 16px; font-weight: 650 }
+.numbers b { color: var(--ink); margin-left: 4px }
+.market b { color: var(--blue) }
+.funding b { color: #996111 }
+b.up { color: #007970 }
+b.down { color: #be4238 }
+#status { color: var(--muted); font-size: 12px }
+#status.temp { color: #94590f }
+.dates > button { border: 1px solid var(--grid) }
+.dates > button:first-child, #next { font-size: 21px; padding: 0; width: 28px }
+.choices { gap: 2px; padding: 2px; background: #eaf0f8; border-radius: 7px }
+label, button { color: #425976; cursor: pointer; white-space: nowrap; font: inherit }
+button { background: none; border: 0; padding: 0 10px; border-radius: 5px; min-height: 28px }
+button:hover { background: #dce7fc }
+button:disabled { opacity: .38; cursor: default }
+button[aria-pressed="true"] { background: var(--ink); color: white }
+button:focus-visible, .plot:focus-visible { outline: 2px solid var(--blue) }
+input { accent-color: var(--blue); vertical-align: middle }
+.plot { position: relative; touch-action: pan-y; user-select: none; cursor: crosshair }
+.plot svg { display: block; width: 100%; overflow: visible; pointer-events: none }
+.plot text { font: 11px "Segoe UI", "Microsoft YaHei", sans-serif; fill: var(--muted) }
+.plot .axis-blue { fill: var(--blue) }
+.plot .axis-gold { fill: #996111 }
+.plot .baseline { stroke: #9aaec7 }
+.plot .guide { fill: #3869cf12; stroke: #3869cf24 }
+.plot .hair { stroke: var(--ink); stroke-width: 1; stroke-dasharray: 3 3 }
+.plot circle.focus { r: 4.5px; stroke-width: 2.5px; fill: white }
+.plot .band { fill: #3869cf20 }
+.plot .selected-date { fill: white; font-weight: 600 }
+footer { color: var(--muted); font-size: 12px }
+@container (max-width: 650px) {
+  .numbers { gap: 4px 10px; font-size: 12px }
+  .numbers b { font-size: 14px }
+  .bar { padding: 7px 0 }
+  button { font-size: 12px; padding: 0 7px; min-height: 32px }
+  .group { flex-wrap: wrap }
+  .choices { flex-wrap: wrap }
+}
+@media (pointer: coarse) {
+  button { min-height: 38px }
+}

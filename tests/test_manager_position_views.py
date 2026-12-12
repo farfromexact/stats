@@ -1,8 +1,11 @@
 import unittest
+from unittest.mock import patch
 
 import pandas as pd
 
-from manager_position_views import peer_history_coverage_caption, position_peer_history
+from manager_position_views import (
+    peer_history_coverage_caption, position_peer_history, render_position_peer_comparison,
+)
 
 
 def row(name, asset_class, value, date="2026-07-31", scope="委内", board="权益", status="official", included=True):
@@ -13,6 +16,46 @@ def row(name, asset_class, value, date="2026-07-31", scope="委内", board="权�
 
 
 class PositionPeerHistoryTest(unittest.TestCase):
+    def test_history_legend_hover_and_heatmap_keep_source_gaps_distinct(self):
+        data = pd.DataFrame([
+            row("甲", "股票", 10, "2026-05-31"), row("乙", "股票", 8, "2026-06-30"),
+            row("甲", "股票", 11), row("乙", "股票", 6),
+            row("甲", "股票", 11, "2026-08-06", status="interim"),
+            row("乙", "股票", 7, "2026-08-06", status="interim"),
+        ]).assign(comprehensive_income_mtd=1.2, avg_capital_mtd=5)
+        with patch("manager_position_views.st") as display:
+            display.radio.return_value = "委内股票"
+            render_position_peer_comparison(
+                data, "2026-08-06", "权益", False, "test", period="mtd", view_choice="综合收益率"
+            )
+        trend, heat = [call.args[0].to_dict() for call in display.altair_chart.call_args_list]
+        self.assertTrue(any(p.get("bind") == "legend" for p in trend["params"]))
+        self.assertTrue(any(p["select"].get("nearest") for p in trend["params"]))
+        lines = next(layer for layer in trend["layer"] if layer["mark"]["type"] == "line")
+        self.assertEqual(lines["encoding"]["detail"]["field"], "_segment")
+        self.assertEqual(lines["encoding"]["y"]["field"], "comprehensive_return_mtd")
+        segments = {
+            row["_segment"] for data in trend["datasets"].values() for row in data
+            if row["attribution_entity_name"] == "甲"
+        }
+        self.assertEqual(len(segments), 2)
+        self.assertEqual(
+            {p["select"]["fields"][0] for p in heat["params"]},
+            {"_date_label", "attribution_entity_name"},
+        )
+        labels = {
+            (row["attribution_entity_name"], row["_date_label"]): row["_value_label"]
+            for data in heat["datasets"].values() for row in data
+        }
+        self.assertEqual(labels[("甲", "2026-06-30")], "未覆盖")
+        self.assertEqual(labels[("甲", "2026-07-31")], "首期")
+        self.assertEqual(labels[("乙", "2026-07-31")], "-2.00")
+        self.assertEqual(labels[("甲", "2026-08-06 *")], "+0.00")
+        self.assertIn("24.0000%", display.html.call_args.args[0])
+        exported = display.download_button.call_args.args[1].decode("utf-8-sig")
+        self.assertNotIn("_coverage", exported)
+        self.assertNotIn("_date_label", exported)
+
     def test_same_manager_splits_assets_and_does_not_allocate_shared_cash(self):
         data = pd.DataFrame([row("甲", "股票", 80), row("甲", "股票型基金", 20), row("甲", "活期存款", 10)])
         history, peers = position_peer_history(data, "2026-07-31", "权益")

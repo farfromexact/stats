@@ -16,6 +16,7 @@ except ImportError:  # pragma: no cover - compatibility with older Streamlit
     StreamlitSecretNotFoundError = RuntimeError
 
 import account_review as account_review_module
+import review_explorer as explorer
 import company_stock_holdings as company_stock_holdings_module
 from stock_industry_view import render_stock_industry_concentration
 import manager_attribution as manager_attribution_module
@@ -66,11 +67,9 @@ manager_attribution_timeseries = manager_attribution_module.manager_attribution_
 rank_manager_timeseries = manager_attribution_module.rank_manager_timeseries
 assign_strategy_book_columns = strategy_books_module.assign_strategy_book_columns
 STRATEGY_CLASSIFICATION_VERSION = strategy_books_module.STRATEGY_CLASSIFICATION_VERSION
-EQUITY_DASHBOARD_LABEL_ORDER = strategy_books_module.EQUITY_DASHBOARD_LABEL_ORDER
 EXTERNAL_STRATEGY_BOOK_ORDER = strategy_books_module.EXTERNAL_STRATEGY_BOOK_ORDER
 OUTSOURCED_EQUITY_HOLDING_TYPE_ORDER = strategy_books_module.OUTSOURCED_EQUITY_HOLDING_TYPE_ORDER
 MANAGER_DISPLAY_COLUMN = strategy_books_module.MANAGER_DISPLAY_COLUMN
-STRATEGY_BOOK_LABEL_ORDER = strategy_books_module.STRATEGY_BOOK_LABEL_ORDER
 equity_dashboard_summary = strategy_books_module.equity_dashboard_summary
 excluded_strategy_book_detail = strategy_books_module.excluded_strategy_book_detail
 outsourced_equity_holding_slice = strategy_books_module.outsourced_equity_holding_slice
@@ -95,12 +94,7 @@ HEATMAP_NEUTRAL_COLOR = "#F7F1E3"
 HEATMAP_POSITIVE_LIGHT = "#B7D0E4"
 HEATMAP_NEGATIVE_LIGHT = "#E3B6B0"
 MANAGER_ATTRIBUTION_COLORS = [
-    "#1B3A5C",
-    "#2F7A6B",
-    "#C08A2D",
-    "#7B5EA7",
-    "#3F7CAC",
-    "#8C3A3A",
+    "#3869CF", "#008D85", "#BF8429", "#8056A3", "#D6554B", "#297A9B",
 ]
 MANAGER_ATTRIBUTION_MAX_COMPARISONS = 5
 MANAGER_ATTRIBUTION_PERIODS = {
@@ -257,9 +251,10 @@ def apply_columbia_theme() -> None:
 
         div[data-testid="stMetric"] {
             background: rgba(255, 255, 255, 0.78);
-            border: 1px solid var(--columbia-border);
+            border: 1px solid #d6e1eb;
+            border-left: 3px solid var(--columbia-brass);
             border-radius: 6px;
-            padding: 0.85rem 1rem;
+            padding: 0.36rem 0.64rem;
             box-shadow: 0 2px 10px rgba(27, 58, 92, 0.05);
         }
 
@@ -269,8 +264,17 @@ def apply_columbia_theme() -> None:
             letter-spacing: 0;
         }
 
-        div[data-testid="stMetricValue"] {
+        div[data-testid="stMetric"] label p {
+            font-size: .79rem;
+            font-weight: 600;
+        }
+
+        div[data-testid="stMetricValue"], div[data-testid="stMetricValue"] > div {
             color: var(--columbia-ink);
+            font-size: 1.03rem;
+            line-height: 1.35;
+            font-weight: 650;
+            font-variant-numeric: tabular-nums;
         }
 
         .hero-banner {
@@ -1506,10 +1510,6 @@ def ordered_account_labels(labels: pd.Series | list[object], include_remaining: 
     return ordered
 
 
-def is_funding_asset_class(value: object) -> bool:
-    return str(value).strip() in FUNDING_ASSET_CLASSES
-
-
 def asset_class_theme(value: object) -> str:
     label = str(value).strip()
     if any(keyword in label for keyword in REAL_ESTATE_THEME_KEYWORDS):
@@ -1536,34 +1536,6 @@ def enrich_asset_class_display(summary: pd.DataFrame) -> pd.DataFrame:
     return enriched
 
 
-def include_focus_asset_labels(
-    summary: pd.DataFrame,
-    labels: list[str],
-    label_col: str = "asset_class_display",
-    theme_col: str = "asset_theme",
-) -> list[str]:
-    ordered = list(labels)
-    if summary.empty or label_col not in summary or theme_col not in summary:
-        return ordered
-
-    focus = summary[summary[theme_col].isin(["股权", "不动产"])].copy()
-    if focus.empty:
-        return ordered
-
-    focus["_theme_order"] = focus[theme_col].map({"股权": 0, "不动产": 1}).fillna(9)
-    if "full_market_value_current" in focus:
-        focus["_focus_sort_value"] = _numeric_series(focus, "full_market_value_current").abs()
-    else:
-        focus["_focus_sort_value"] = 0.0
-    for label in focus.sort_values(["_theme_order", "_focus_sort_value"], ascending=[True, False])[
-        label_col
-    ].tolist():
-        text = str(label)
-        if text not in ordered:
-            ordered.append(text)
-    return ordered
-
-
 def show_block_note(text: str) -> None:
     with st.expander("查看详细计算口径"):
         st.caption(text)
@@ -1574,16 +1546,6 @@ def reset_boolean_state_on_context(state_key: str, context: tuple[object, ...]) 
     if st.session_state.get(context_key) != context:
         st.session_state[context_key] = context
         st.session_state[state_key] = False
-
-
-def income_chart_config(comparison_mode: str, title_prefix: str, title_suffix: str) -> tuple[str, str, str]:
-    metric = "comprehensive_income_mtd_current"
-    period = "年初以来" if comparison_mode == YEAR_TO_DATE_MODE else "本月"
-    return (
-        metric,
-        f"{title_prefix}{period}综合收益{title_suffix}",
-        display_names_for_mode(comparison_mode)[metric],
-    )
 
 
 def income_diff_breakdown(current_slice: pd.DataFrame, comparison_mode: str) -> pd.DataFrame:
@@ -1615,589 +1577,6 @@ def income_diff_breakdown(current_slice: pd.DataFrame, comparison_mode: str) -> 
 
 def _numeric_series(frame: pd.DataFrame, metric: str) -> pd.Series:
     return pd.to_numeric(frame.get(metric, pd.Series(dtype=float)), errors="coerce").fillna(0.0)
-
-
-def _has_chart_values(frame: pd.DataFrame, metric: str) -> bool:
-    if frame.empty or metric not in frame:
-        return False
-    return bool((_numeric_series(frame, metric).abs() > CHART_EPSILON).any())
-
-
-def top_bottom(frame: pd.DataFrame, metric: str, label_col: str, limit: int) -> pd.DataFrame:
-    if frame.empty or metric not in frame or label_col not in frame:
-        return pd.DataFrame(columns=frame.columns)
-
-    working = frame.copy()
-    working[metric] = _numeric_series(working, metric)
-    working = working[working[metric].abs() > CHART_EPSILON]
-    if working.empty:
-        return working
-
-    positive = working[working[metric] > 0].sort_values(metric, ascending=False).head(limit)
-    negative = working[working[metric] < 0].sort_values(metric, ascending=True).head(limit)
-    selected = pd.concat([positive, negative], ignore_index=True)
-    return selected.drop_duplicates(subset=[label_col], keep="first")
-
-
-def top_by_abs(frame: pd.DataFrame, metric: str, limit: int) -> pd.DataFrame:
-    if frame.empty or metric not in frame:
-        return pd.DataFrame(columns=frame.columns)
-
-    working = frame.copy()
-    working[metric] = _numeric_series(working, metric)
-    working["_abs_metric"] = working[metric].abs()
-    working = working[working["_abs_metric"] > CHART_EPSILON]
-    return working.sort_values("_abs_metric", ascending=False).head(limit)
-
-
-def shared_top_bottom_labels(
-    frame: pd.DataFrame,
-    primary_metric: str,
-    secondary_metric: str,
-    label_col: str,
-    limit: int = 8,
-    max_labels: int = 16,
-) -> list[str]:
-    if frame.empty or label_col not in frame:
-        return []
-
-    labels: list[str] = []
-
-    def append_label(value: object) -> None:
-        label = str(value)
-        if label not in labels:
-            labels.append(label)
-
-    if primary_metric in frame:
-        primary = top_bottom(frame, primary_metric, label_col, limit)
-        for label in primary[label_col].tolist():
-            append_label(label)
-
-    if len(labels) >= max_labels or secondary_metric not in frame:
-        return labels[:max_labels]
-
-    secondary = top_bottom(frame, secondary_metric, label_col, limit).copy()
-    if secondary.empty:
-        return labels[:max_labels]
-
-    secondary["_secondary_abs"] = _numeric_series(secondary, secondary_metric).abs()
-    for label in secondary.sort_values("_secondary_abs", ascending=False)[label_col].tolist():
-        append_label(label)
-        if len(labels) >= max_labels:
-            break
-
-    return labels[:max_labels]
-
-
-def _bar_height(row_count: int) -> int:
-    return max(185, min(640, row_count * 26 + 52))
-
-
-def render_bar_chart(
-    frame: pd.DataFrame,
-    metric: str,
-    label_col: str,
-    title: str,
-    value_title: str,
-    limit: int = 8,
-    selection: str = "top_bottom",
-    comparison_mode: str = "单月复盘",
-    empty_message: str = "暂无可展示的图表数据。",
-    label_order: list[str] | None = None,
-    threshold_lines: list[dict[str, object]] | None = None,
-    threshold_color_value: float | None = None,
-    show_value_labels: bool = False,
-    cost_metric: str | None = None,
-    pnl_metric: str | None = None,
-    exclude_tooltip_columns: set[str] | None = None,
-) -> None:
-    normalized_label_order = [str(label) for label in label_order or []]
-    if normalized_label_order:
-        chart_data = frame.copy()
-        chart_data["_label_for_selection"] = chart_data[label_col].astype(str)
-        chart_data = chart_data[chart_data["_label_for_selection"].isin(normalized_label_order)]
-        order_map = {label: index for index, label in enumerate(normalized_label_order)}
-        chart_data["_forced_order"] = chart_data["_label_for_selection"].map(order_map)
-        chart_data = chart_data.sort_values("_forced_order")
-    elif selection == "abs":
-        chart_data = top_by_abs(frame, metric, limit)
-    else:
-        chart_data = top_bottom(frame, metric, label_col, limit)
-
-    if not _has_chart_values(chart_data, metric):
-        st.info(empty_message)
-        return
-
-    chart_data = chart_data.copy()
-    chart_data["_label"] = chart_data[label_col].astype(str)
-    chart_data["_value"] = _numeric_series(chart_data, metric)
-    chart_data["_value_label"] = chart_data["_value"].map(
-        lambda value: f"{value:.2%}" if metric in PCT_COLUMNS else f"{value:,.2f}"
-    )
-    tooltip_exclude_columns = exclude_tooltip_columns or set()
-    if cost_metric and cost_metric in chart_data.columns:
-        chart_data["_cost_value"] = _numeric_series(chart_data, cost_metric).clip(lower=0.0)
-        chart_data["_delta_start"] = np.minimum(chart_data["_value"], chart_data["_cost_value"])
-        chart_data["_delta_end"] = np.maximum(chart_data["_value"], chart_data["_cost_value"])
-        # Draw the blue base only to the shorter of cost/current value.  The
-        # remaining segment is then visible as a separate green/red delta,
-        # regardless of Vega-Lite layer paint order.
-        chart_data["_bar_end"] = chart_data["_delta_start"]
-        if pnl_metric and pnl_metric in chart_data.columns:
-            pnl_values = _numeric_series(chart_data, pnl_metric)
-            chart_data["_delta_group"] = np.select(
-                [pnl_values < -CHART_EPSILON, pnl_values > CHART_EPSILON],
-                ["亏损", "盈利"],
-                default="无期间盈亏",
-            )
-        else:
-            chart_data["_delta_group"] = "无期间盈亏"
-    else:
-        chart_data["_bar_end"] = chart_data["_value"]
-    chart_data["_is_funding_asset_class"] = False
-    funding_label_col = "asset_class" if "asset_class" in chart_data.columns else label_col
-    if label_col in {"asset_class", "asset_class_display"}:
-        chart_data["_is_funding_asset_class"] = chart_data[funding_label_col].map(is_funding_asset_class)
-        chart_data["_color_note"] = np.where(
-            chart_data["_is_funding_asset_class"],
-            "回购/融资科目：使用中性颜色",
-            "按指标正负染色",
-        )
-    chart_data["_bar_color_group"] = np.select(
-        [
-            chart_data["_is_funding_asset_class"],
-            chart_data["_value"] >= 0,
-        ],
-        [
-            "回购/融资",
-            "正向",
-        ],
-        default="负向",
-    )
-    color_domain = ["正向", "负向", "回购/融资"]
-    color_range = [POSITIVE_COLOR, NEGATIVE_COLOR, FUNDING_COLOR]
-    if threshold_color_value is not None:
-        threshold = float(threshold_color_value)
-        chart_data["_cost_rate_note"] = np.select(
-            [
-                chart_data["_is_funding_asset_class"],
-                chart_data["_value"] < 0,
-                chart_data["_value"] >= threshold,
-            ],
-            [
-                "回购/融资科目",
-                "低于成本率",
-                "达到或超过成本率",
-            ],
-            default="低于成本率",
-        )
-        chart_data["_bar_color_group"] = np.select(
-            [
-                chart_data["_is_funding_asset_class"],
-                chart_data["_value"] < 0,
-                chart_data["_value"] >= threshold,
-            ],
-            [
-                "回购/融资",
-                "负向",
-                "超过成本率",
-            ],
-            default="未超过成本率",
-        )
-        color_domain = ["超过成本率", "未超过成本率", "负向", "回购/融资"]
-        color_range = [POSITIVE_COLOR, NEUTRAL_COLOR, NEGATIVE_COLOR, FUNDING_COLOR]
-    if normalized_label_order:
-        chart_data = chart_data.sort_values("_forced_order")
-    else:
-        chart_data = chart_data[chart_data["_value"].abs() > CHART_EPSILON]
-        chart_data = chart_data.sort_values("_value", ascending=False)
-
-    tooltips = [
-        alt.Tooltip("_label:N", title=display_names_for_mode(comparison_mode).get(label_col, label_col)),
-        alt.Tooltip("_value:Q", title=value_title, format=".2%" if metric in PCT_COLUMNS else ",.2f"),
-    ]
-    if label_col in {"asset_class", "asset_class_display"}:
-        tooltips.append(alt.Tooltip("_color_note:N", title="颜色口径"))
-    if threshold_color_value is not None and "_cost_rate_note" in chart_data.columns:
-        tooltips.append(alt.Tooltip("_cost_rate_note:N", title="成本率判断"))
-    for column in [
-        "finance_income_mtd_current",
-        "comprehensive_income_mtd_current",
-        "finance_income_period",
-        "comprehensive_income_period",
-        "full_market_value_current",
-        "full_market_value_delta",
-        "net_full_market_value_delta",
-        "avg_capital_mtd_current",
-        "cost_basis_period",
-        "loss_amount_period",
-        "profit_amount_period",
-        "finance_return_mtd",
-        "comprehensive_return_mtd",
-    ]:
-        if column in tooltip_exclude_columns:
-            continue
-        if column not in chart_data.columns:
-            continue
-        if column == metric:
-            continue
-        chart_data[column] = pd.to_numeric(chart_data[column], errors="coerce")
-        tooltip_title = display_names_for_mode(comparison_mode).get(column, column)
-        tooltip_format = ".2%" if column in PCT_COLUMNS else ",.2f"
-        tooltips.append(alt.Tooltip(f"{column}:Q", title=tooltip_title, format=tooltip_format))
-
-    x_encoding = {
-        "title": value_title,
-        "axis": alt.Axis(format=".1%" if metric in PCT_COLUMNS else ",.1f"),
-    }
-    if show_value_labels and not chart_data.empty:
-        min_value = float(chart_data["_value"].min())
-        max_value = float(chart_data["_value"].max())
-        domain_values = [min_value, max_value, 0.0]
-        if "_cost_value" in chart_data.columns:
-            domain_values.extend(
-                [
-                    float(chart_data["_cost_value"].min()),
-                    float(chart_data["_cost_value"].max()),
-                ]
-            )
-        if threshold_lines:
-            for threshold_line in threshold_lines:
-                try:
-                    domain_values.append(float(threshold_line.get("value", 0.0)))
-                except (TypeError, ValueError):
-                    continue
-        min_domain = min(domain_values)
-        max_domain = max(domain_values)
-        span = max(max_domain - min_domain, max(abs(min_domain), abs(max_domain), 1.0) * 0.1)
-        # Leave room for the outside text labels in half-width charts.
-        padding = span * 0.24
-        if min_domain >= 0:
-            x_encoding["scale"] = alt.Scale(domain=[0, max_domain + padding])
-        elif max_domain <= 0:
-            x_encoding["scale"] = alt.Scale(domain=[min_domain - padding, 0])
-        else:
-            x_encoding["scale"] = alt.Scale(domain=[min_domain - padding, max_domain + padding])
-
-    y_encoding = alt.Y(
-        "_label:N",
-        title=None,
-        sort=normalized_label_order or alt.SortField(field="_value", order="descending"),
-        axis=alt.Axis(labelLimit=220),
-    )
-
-    bars_chart = alt.Chart(chart_data)
-    bars_mark = (
-        bars_chart.mark_bar(size=16, cornerRadiusEnd=2)
-        if "_cost_value" in chart_data.columns
-        else bars_chart.mark_bar(cornerRadiusEnd=2)
-    )
-    bars = bars_mark.encode(
-        x=alt.X("_bar_end:Q", **x_encoding),
-        y=y_encoding,
-        color=alt.Color(
-            "_bar_color_group:N",
-            title=None,
-            scale=alt.Scale(
-                domain=color_domain,
-                range=color_range,
-            ),
-            legend=None,
-        ),
-        tooltip=tooltips,
-    )
-    cost_bar = None
-    delta_bar = None
-    if "_cost_value" in chart_data.columns:
-        chart_data["_zero"] = 0.0
-        cost_bar = (
-            alt.Chart(chart_data)
-            .mark_bar(size=24, color="#C9A84C", opacity=0.30, cornerRadiusEnd=2)
-            .encode(
-                x=alt.X("_zero:Q", **x_encoding),
-                x2=alt.X2("_cost_value:Q"),
-                y=y_encoding,
-                tooltip=tooltips,
-            )
-        )
-        delta_frame = chart_data[
-            (chart_data["_delta_end"] - chart_data["_delta_start"] > CHART_EPSILON)
-            & chart_data["_delta_group"].ne("无期间盈亏")
-        ].copy()
-        if not delta_frame.empty:
-            delta_bar = (
-                alt.Chart(delta_frame)
-                .mark_bar(size=16, cornerRadiusEnd=2)
-                .encode(
-                    x=alt.X("_delta_start:Q", **x_encoding),
-                    x2=alt.X2("_delta_end:Q"),
-                    y=y_encoding,
-                    color=alt.Color(
-                        "_delta_group:N",
-                        title="相对成本",
-                        scale=alt.Scale(
-                            domain=["盈利", "亏损"],
-                            range=["#2F7A6B", "#B42318"],
-                        ),
-                        legend=alt.Legend(orient="top"),
-                    ),
-                    tooltip=tooltips,
-                )
-            )
-    zero_rule = alt.Chart(pd.DataFrame({"x": [0]})).mark_rule(color="#475569", opacity=0.55).encode(x="x:Q")
-    chart_layers = bars + zero_rule
-    if cost_bar is not None:
-        chart_layers = cost_bar + chart_layers
-    if delta_bar is not None:
-        chart_layers = chart_layers + delta_bar
-    if threshold_lines:
-        threshold_frame = pd.DataFrame(threshold_lines).copy()
-        if not threshold_frame.empty and "value" in threshold_frame.columns:
-            threshold_frame["value"] = pd.to_numeric(threshold_frame["value"], errors="coerce")
-            threshold_frame = threshold_frame.dropna(subset=["value"])
-            if not threshold_frame.empty:
-                if "label" not in threshold_frame.columns:
-                    threshold_frame["label"] = threshold_frame["value"].map(lambda value: f"{value:.2%}")
-                if "color" not in threshold_frame.columns:
-                    threshold_frame["color"] = "#C9A84C"
-                threshold_frame["label"] = threshold_frame["label"].astype(str)
-                threshold_frame["color"] = threshold_frame["color"].astype(str)
-                threshold_rules = (
-                    alt.Chart(threshold_frame)
-                    .mark_rule(strokeWidth=1.1, strokeDash=[1, 8], opacity=0.32)
-                    .encode(
-                        x=alt.X("value:Q"),
-                        color=alt.Color(
-                            "label:N",
-                            title=None,
-                            scale=alt.Scale(
-                                domain=threshold_frame["label"].tolist(),
-                                range=threshold_frame["color"].tolist(),
-                            ),
-                            legend=alt.Legend(orient="top", symbolType="stroke"),
-                        ),
-                        tooltip=[
-                            alt.Tooltip("label:N", title="成本率"),
-                            alt.Tooltip("value:Q", title="成本率", format=".2%"),
-                        ],
-                    )
-                )
-                threshold_arrows = (
-                    alt.Chart(threshold_frame)
-                    .mark_text(
-                        text="▼",
-                        align="center",
-                        baseline="bottom",
-                        dy=-1,
-                        color=POSITIVE_COLOR,
-                        fontSize=15,
-                        fontWeight=700,
-                    )
-                    .encode(
-                        x=alt.X("value:Q"),
-                        y=alt.value(4),
-                        tooltip=[
-                            alt.Tooltip("label:N", title="成本率"),
-                            alt.Tooltip("value:Q", title="成本率", format=".2%"),
-                        ],
-                    )
-                )
-                chart_layers = chart_layers + threshold_rules + threshold_arrows
-    if show_value_labels:
-        positive_label_data = chart_data[chart_data["_value"] >= 0].copy()
-        negative_label_data = chart_data[chart_data["_value"] < 0].copy()
-        positive_value_labels = (
-            alt.Chart(positive_label_data)
-            .mark_text(
-                align="left",
-                baseline="middle",
-                dx=7,
-                color="#0D0707",
-                fontSize=12,
-                fontWeight=600,
-            )
-            .encode(
-                x=alt.X("_value:Q", **x_encoding),
-                y=y_encoding,
-                text=alt.Text("_value_label:N"),
-            )
-        )
-        negative_value_labels = (
-            alt.Chart(negative_label_data)
-            .mark_text(
-                align="right",
-                baseline="middle",
-                dx=-7,
-                color="#0D0707",
-                fontSize=12,
-                fontWeight=600,
-            )
-            .encode(
-                x=alt.X("_value:Q", **x_encoding),
-                y=y_encoding,
-                text=alt.Text("_value_label:N"),
-            )
-        )
-        chart_layers = chart_layers + positive_value_labels + negative_value_labels
-    chart = (
-        chart_layers
-        .properties(title=title, height=_bar_height(len(chart_data)))
-        .configure_view(strokeWidth=0)
-        .configure_title(anchor="start", color=POSITIVE_COLOR, fontSize=15)
-        .resolve_scale(color="independent")
-    )
-    st.altair_chart(chart, width="stretch")
-
-
-def render_equity_dashboard_bar_chart(
-    frame: pd.DataFrame,
-    metric: str,
-    title: str,
-    value_title: str,
-    comparison_mode: str,
-) -> None:
-    chart_data = frame.copy()
-    chart_data["_label"] = chart_data["equity_group_display_label"].astype(str)
-    chart_data["_value"] = pd.to_numeric(chart_data[metric], errors="coerce")
-    chart_data["_value_missing"] = chart_data["_value"].isna()
-    chart_data["_plot_value"] = chart_data["_value"].fillna(0.0)
-    chart_data["_value_label"] = chart_data["_plot_value"].map(
-        lambda value: f"{value:.2%}" if metric in PCT_COLUMNS else f"{value:,.2f}"
-    )
-    chart_data.loc[chart_data["_value_missing"], "_value_label"] = "—"
-    chart_data["_bar_color_group"] = np.where(chart_data["_plot_value"] < 0, "负向", "正向")
-
-    valid_values = chart_data.loc[~chart_data["_value_missing"], "_plot_value"]
-    min_value = min(float(valid_values.min()) if not valid_values.empty else 0.0, 0.0)
-    max_value = max(float(valid_values.max()) if not valid_values.empty else 0.0, 0.0)
-    minimum_span = 0.01 if metric in PCT_COLUMNS else 1.0
-    span = max(max_value - min_value, abs(min_value), abs(max_value), minimum_span)
-    padding = span * 0.08
-    if min_value >= 0:
-        domain = [0.0, max_value + padding]
-    elif max_value <= 0:
-        domain = [min_value - padding, 0.0]
-    else:
-        domain = [min_value - padding, max_value + padding]
-
-    x_encoding = {
-        "title": value_title,
-        "axis": alt.Axis(format=".1%" if metric in PCT_COLUMNS else ",.1f"),
-        "scale": alt.Scale(domain=domain),
-    }
-    y_encoding = alt.Y(
-        "_label:N",
-        title=None,
-        sort=EQUITY_DASHBOARD_LABEL_ORDER,
-        axis=alt.Axis(labelLimit=220),
-    )
-    tooltips = [
-        alt.Tooltip("equity_scope:N", title="范围"),
-        alt.Tooltip("_label:N", title="比较项"),
-        alt.Tooltip("_value:Q", title=value_title, format=".2%" if metric in PCT_COLUMNS else ",.2f"),
-    ]
-    for column in [
-        "full_market_value_current",
-        "finance_income_mtd_current",
-        "comprehensive_income_mtd_current",
-        "avg_capital_mtd_current",
-        "finance_return_mtd",
-        "comprehensive_return_mtd",
-    ]:
-        if column == metric or column not in chart_data.columns:
-            continue
-        chart_data[column] = pd.to_numeric(chart_data[column], errors="coerce")
-        tooltips.append(
-            alt.Tooltip(
-                f"{column}:Q",
-                title=display_names_for_mode(comparison_mode).get(column, column),
-                format=".2%" if column in PCT_COLUMNS else ",.2f",
-            )
-        )
-
-    valid_chart_data = chart_data[~chart_data["_value_missing"]].copy()
-    bars = (
-        alt.Chart(valid_chart_data)
-        .mark_bar(cornerRadiusEnd=2)
-        .encode(
-            x=alt.X("_plot_value:Q", **x_encoding),
-            y=y_encoding,
-            color=alt.Color(
-                "_bar_color_group:N",
-                title=None,
-                scale=alt.Scale(
-                    domain=["正向", "负向"],
-                    range=[POSITIVE_COLOR, NEGATIVE_COLOR],
-                ),
-                legend=None,
-            ),
-            tooltip=tooltips,
-        )
-    )
-    zero_rule = alt.Chart(pd.DataFrame({"x": [0]})).mark_rule(
-        color="#475569",
-        opacity=0.55,
-    ).encode(x="x:Q")
-    positive_value_labels = (
-        alt.Chart(valid_chart_data[valid_chart_data["_plot_value"] >= 0])
-        .mark_text(
-            align="left",
-            baseline="middle",
-            dx=7,
-            color="#0D0707",
-            fontSize=12,
-            fontWeight=600,
-        )
-        .encode(
-            x=alt.X("_plot_value:Q", **x_encoding),
-            y=y_encoding,
-            text=alt.Text("_value_label:N"),
-        )
-    )
-    negative_value_labels = (
-        alt.Chart(valid_chart_data[valid_chart_data["_plot_value"] < 0])
-        .mark_text(
-            align="right",
-            baseline="middle",
-            dx=-7,
-            color="#0D0707",
-            fontSize=12,
-            fontWeight=600,
-        )
-        .encode(
-            x=alt.X("_plot_value:Q", **x_encoding),
-            y=y_encoding,
-            text=alt.Text("_value_label:N"),
-        )
-    )
-    missing_value_labels = (
-        alt.Chart(chart_data[chart_data["_value_missing"]])
-        .mark_text(
-            align="left",
-            baseline="middle",
-            dx=7,
-            color="#5C6B7A",
-            fontSize=12,
-            fontWeight=600,
-        )
-        .encode(
-            x=alt.X("_plot_value:Q", **x_encoding),
-            y=y_encoding,
-            text=alt.Text("_value_label:N"),
-            tooltip=[
-                alt.Tooltip("equity_scope:N", title="范围"),
-                alt.Tooltip("_label:N", title="比较项"),
-                alt.Tooltip("_value_label:N", title=value_title),
-            ],
-        )
-    )
-    chart = (
-        (bars + zero_rule + positive_value_labels + negative_value_labels + missing_value_labels)
-        .properties(title=title, height=_bar_height(len(chart_data)))
-        .configure_view(strokeWidth=0)
-        .configure_title(anchor="start", color=POSITIVE_COLOR, fontSize=15)
-    )
-    st.altair_chart(chart, width="stretch")
 
 
 def _annualization_factor(snapshot_date: str) -> float:
@@ -2361,7 +1740,7 @@ def render_asset_return_completion(data: pd.DataFrame, current_month: str) -> No
     st.caption("年度计划仅覆盖计划表列明的品种，与首页全组合综合收益范围不同。")
     show_block_note(
         "本模块比较非年化收益金额，不以收益率是否达标作为主判断；当前收益金额使用年初以来综合收益额，"
-        "右侧收益率图恢复上一版区间视图，点为YTD综合收益率按当前数据时点的年内已过天数年化后的结果，仅作辅助观察。"
+        "圆点为实际值，菱形为计划值或目标中枢。年化收益率按当年已过天数折算，仅作辅助观察。"
     )
 
     total_planned_income = float(completion["planned_income"].sum())
@@ -2381,146 +1760,7 @@ def render_asset_return_completion(data: pd.DataFrame, current_month: str) -> No
         ]
     )
 
-    asset_order = completion["plan_asset"].tolist()
-    tooltip = [
-        alt.Tooltip("plan_asset:N", title="计划资产项"),
-        alt.Tooltip("planned_income:Q", title="年度计划综合收益(亿)", format=",.2f"),
-        alt.Tooltip("actual_ytd_income:Q", title="当前YTD综合收益(亿)", format=",.2f"),
-        alt.Tooltip("income_gap:Q", title="收益缺口/超额(亿)", format=",.2f"),
-        alt.Tooltip("income_completion_rate:Q", title="收益金额完成率", format=".2%"),
-        alt.Tooltip("return_completion_status:N", title="收益金额完成状态"),
-        alt.Tooltip("actual_ytd_comprehensive_return:Q", title="当前YTD综合收益率", format=".2%"),
-        alt.Tooltip("actual_annualized_comprehensive_return:Q", title="当前年化综合收益率", format=".2%"),
-        alt.Tooltip("target_return_mid:Q", title="计划收益率中枢", format=".2%"),
-        alt.Tooltip("target_return_range:N", title="目标收益率区间"),
-        alt.Tooltip("target_return_low:Q", title="计划收益率下限", format=".2%"),
-        alt.Tooltip("target_return_high:Q", title="计划收益率上限", format=".2%"),
-        alt.Tooltip("comprehensive_income_mtd_current:Q", title="年初以来综合收益(亿)", format=",.2f"),
-        alt.Tooltip("avg_capital_mtd_current:Q", title="年初以来平均资金占用(亿)", format=",.2f"),
-        alt.Tooltip("full_market_value_current:Q", title="当前市值(亿)", format=",.2f"),
-        alt.Tooltip("plan_balance:Q", title="计划余额(亿)", format=",.2f"),
-        alt.Tooltip("allocation_gap:Q", title="配置差额(亿)", format=",.2f"),
-        alt.Tooltip("mapped_asset_classes:N", title="映射投资品种"),
-    ]
-    planned_bars = (
-        alt.Chart(completion)
-        .mark_bar(size=24, color=NEUTRAL_COLOR, opacity=0.28, cornerRadiusEnd=3)
-        .encode(
-            x=alt.X("planned_income:Q", title="收益金额(亿)", axis=alt.Axis(format=",.0f")),
-            y=alt.Y("plan_asset:N", title=None, sort=asset_order, axis=alt.Axis(labelLimit=180)),
-            tooltip=tooltip,
-        )
-    )
-    actual_bars = (
-        alt.Chart(completion)
-        .mark_bar(size=14, cornerRadiusEnd=3)
-        .encode(
-            x=alt.X("actual_ytd_income:Q", title="收益金额(亿)", axis=alt.Axis(format=",.0f")),
-            y=alt.Y("plan_asset:N", sort=asset_order),
-            color=alt.Color(
-                "_status_color_group:N",
-                title=None,
-                scale=alt.Scale(
-                    domain=["完成", "未完成", "无数据"],
-                    range=[POSITIVE_COLOR, NEGATIVE_COLOR, NEUTRAL_COLOR],
-                ),
-                legend=alt.Legend(orient="top"),
-            ),
-            tooltip=tooltip,
-        )
-    )
-    actual_labels = (
-        alt.Chart(completion)
-        .mark_text(align="left", dx=8, color="#475569", fontSize=11)
-        .encode(
-            x=alt.X("actual_ytd_income:Q"),
-            y=alt.Y("plan_asset:N", sort=asset_order),
-            text=alt.Text("actual_ytd_income:Q", format=",.1f"),
-            tooltip=tooltip,
-        )
-    )
-    zero_rule = alt.Chart(pd.DataFrame({"x": [0]})).mark_rule(color="#475569", opacity=0.55).encode(x="x:Q")
-    chart = (
-        (planned_bars + actual_bars + actual_labels + zero_rule)
-        .properties(title="计划资产项YTD收益金额完成情况", height=max(240, len(asset_order) * 30 + 50))
-        .configure_view(strokeWidth=0)
-        .configure_title(anchor="start", color=POSITIVE_COLOR, fontSize=15)
-    )
-    rate_tooltip = [
-        alt.Tooltip("plan_asset:N", title="计划资产项"),
-        alt.Tooltip("actual_ytd_comprehensive_return:Q", title="当前YTD综合收益率", format=".2%"),
-        alt.Tooltip("actual_annualized_comprehensive_return:Q", title="当前年化综合收益率", format=".2%"),
-        alt.Tooltip("target_return_mid:Q", title="计划收益率中枢", format=".2%"),
-        alt.Tooltip("target_return_range:N", title="目标收益率区间"),
-        alt.Tooltip("target_return_low:Q", title="计划收益率下限", format=".2%"),
-        alt.Tooltip("target_return_high:Q", title="计划收益率上限", format=".2%"),
-        alt.Tooltip("return_rate_status:N", title="收益率状态"),
-        alt.Tooltip("return_deviation:Q", title="收益率偏离幅度", format=".2%"),
-        alt.Tooltip("planned_income:Q", title="年度计划综合收益(亿)", format=",.2f"),
-        alt.Tooltip("actual_ytd_income:Q", title="当前YTD综合收益(亿)", format=",.2f"),
-        alt.Tooltip("income_completion_rate:Q", title="收益金额完成率", format=".2%"),
-        alt.Tooltip("mapped_asset_classes:N", title="映射投资品种"),
-    ]
-    rate_ranges = (
-        alt.Chart(completion)
-        .mark_bar(size=16, color="#DCDACD", cornerRadius=4)
-        .encode(
-            x=alt.X("target_return_low:Q", title="收益率", axis=alt.Axis(format=".1%")),
-            x2=alt.X2("target_return_high:Q"),
-            y=alt.Y("plan_asset:N", title=None, sort=asset_order, axis=alt.Axis(labelLimit=180)),
-            tooltip=rate_tooltip,
-        )
-    )
-    rate_mid = (
-        alt.Chart(completion)
-        .mark_tick(thickness=2.5, size=28, color="#475569")
-        .encode(
-            x=alt.X("target_return_mid:Q"),
-            y=alt.Y("plan_asset:N", sort=asset_order),
-            tooltip=rate_tooltip,
-        )
-    )
-    rate_point_data = completion.dropna(subset=["actual_annualized_comprehensive_return"]).copy()
-    rate_points = (
-        alt.Chart(rate_point_data)
-        .mark_point(filled=True, size=95, stroke="#FFFFFF", strokeWidth=1.4)
-        .encode(
-            x=alt.X("actual_annualized_comprehensive_return:Q"),
-            y=alt.Y("plan_asset:N", sort=asset_order),
-            color=alt.Color(
-                "_return_rate_color_group:N",
-                title=None,
-                scale=alt.Scale(
-                    domain=["达标", "低于目标", "高于目标", "无数据"],
-                    range=[POSITIVE_COLOR, NEGATIVE_COLOR, "#C9A84C", NEUTRAL_COLOR],
-                ),
-                legend=alt.Legend(orient="top"),
-            ),
-            tooltip=rate_tooltip,
-        )
-    )
-    rate_labels = (
-        alt.Chart(rate_point_data)
-        .mark_text(align="left", dx=8, color="#475569", fontSize=11)
-        .encode(
-            x=alt.X("actual_annualized_comprehensive_return:Q"),
-            y=alt.Y("plan_asset:N", sort=asset_order),
-            text=alt.Text("actual_annualized_comprehensive_return:Q", format=".2%"),
-            tooltip=rate_tooltip,
-        )
-    )
-    rate_chart = (
-        (rate_ranges + rate_mid + rate_points + rate_labels)
-        .properties(title="计划资产项综合收益率完成情况", height=max(240, len(asset_order) * 30 + 50))
-        .configure_view(strokeWidth=0)
-        .configure_title(anchor="start", color=POSITIVE_COLOR, fontSize=15)
-    )
-
-    amount_chart_col, rate_chart_col = st.columns(2)
-    with amount_chart_col:
-        st.altair_chart(chart, width="stretch")
-    with rate_chart_col:
-        st.altair_chart(rate_chart, width="stretch")
+    explorer.plan_chart(completion)
 
     total_row = {
         "plan_asset": "合计",
@@ -2747,29 +1987,7 @@ def render_equity_dashboard(
     summary = equity_dashboard_summary(data, current_month, comparison_mode)
     if comparison_mode == YEAR_TO_DATE_MODE:
         st.caption("六家境内权益委外收益率采用放款期平均占用估算，可到「委内 / 委外比较」核对原值。")
-        income_title = "年初以来综合收益额"
-    elif comparison_mode == SNAPSHOT_COMPARISON_MODE:
-        income_title = "当前时点本月综合收益额"
-    else:
-        income_title = "本月综合收益额"
-
-    chart_cols = st.columns(2)
-    with chart_cols[0]:
-        render_equity_dashboard_bar_chart(
-            summary,
-            "comprehensive_income_mtd_current",
-            f"股票专项：{income_title}",
-            display_names_for_mode(comparison_mode)["comprehensive_income_mtd_current"],
-            comparison_mode,
-        )
-    with chart_cols[1]:
-        render_equity_dashboard_bar_chart(
-            summary,
-            "comprehensive_return_mtd",
-            "股票专项：综合收益率",
-            display_names_for_mode(comparison_mode)["comprehensive_return_mtd"],
-            comparison_mode,
-        )
+    explorer.performance_chart(summary, "equity")
 
     st.dataframe(
         format_table(
@@ -2900,27 +2118,8 @@ def render_company_stock_holding_ranking(
     )
 
     ranking_chart = ranking.head(20).copy()
-    st.caption(
-        "图例：金色底柱为成本基准，蓝色柱为当前持仓市值，绿色/红色差额分别为期间盈利/亏损；"
-        "悬停可查看盈利金额或亏损金额。成本基准按当前市值减期间综合收益估算，"
-        "源表没有单独的历史买入成本字段。"
-    )
-    render_bar_chart(
-        ranking_chart,
-        "full_market_value_current",
-        "stock_label",
-        f"公司整体股票持仓排名 Top 20（{view_label}）",
-        "当前持仓市值(亿)",
-        limit=20,
-        selection="abs",
-        comparison_mode=comparison_mode,
-        empty_message="当前没有可展示的股票持仓。",
-        label_order=ranking_chart["stock_label"].astype(str).tolist(),
-        show_value_labels=True,
-        cost_metric="cost_basis_period",
-        pnl_metric="comprehensive_income_period",
-        exclude_tooltip_columns={"finance_return_mtd", "comprehensive_return_mtd"},
-    )
+    st.caption("◇ 标记估算成本基准，按市值减期间综合收益计算。圆点为当前市值，连线反映期间盈亏。图中显示当前排序前 20 项。")
+    explorer.stock_chart(ranking_chart)
 
     display_ranking = ranking if table_limit == "全部" else ranking.head(int(table_limit))
     ranking_columns = [
@@ -2961,22 +2160,8 @@ def render_company_stock_holding_ranking(
         "占比仍以本模块纳入的全部股票市值为分母。"
     )
     industry_chart = industry_distribution.head(20).copy()
-    render_bar_chart(
-        industry_chart,
-        "full_market_value_current",
-        "industry",
-        f"股票持仓行业分布（{view_label}）",
-        "行业持仓市值(亿)",
-        limit=len(industry_chart),
-        selection="abs",
-        comparison_mode=comparison_mode,
-        empty_message="当前没有可展示的行业分布。",
-        label_order=industry_chart["industry"].astype(str).tolist(),
-        show_value_labels=True,
-        cost_metric="cost_basis_period",
-        pnl_metric="comprehensive_income_period",
-        exclude_tooltip_columns={"finance_return_mtd", "comprehensive_return_mtd"},
-    )
+    explorer.stock_chart(industry_chart, industry=True)
+
     industry_columns = [
         "rank",
         "industry",
@@ -3042,65 +2227,7 @@ def render_strategy_book_overview(
         st.info("当前没有可展示的委内/委外比较数据。")
         return
 
-    chart_cols = st.columns(2)
-    with chart_cols[0]:
-        render_bar_chart(
-            summary,
-            "full_market_value_current",
-            "strategy_book_display_label",
-            "委内/委外分类市值",
-            display_names_for_mode(comparison_mode)["full_market_value_current"],
-            limit=len(STRATEGY_BOOK_LABEL_ORDER),
-            label_order=STRATEGY_BOOK_LABEL_ORDER,
-            comparison_mode=comparison_mode,
-            empty_message="当前委内/委外分类暂无可展示的市值。",
-            show_value_labels=True,
-        )
-    with chart_cols[1]:
-        render_bar_chart(
-            summary,
-            "comprehensive_return_mtd",
-            "strategy_book_display_label",
-            "委内/委外分类综合收益率",
-            display_names_for_mode(comparison_mode)["comprehensive_return_mtd"],
-            limit=len(STRATEGY_BOOK_LABEL_ORDER),
-            label_order=STRATEGY_BOOK_LABEL_ORDER,
-            comparison_mode=comparison_mode,
-            empty_message="当前委内/委外分类暂无可展示的收益率。",
-            show_value_labels=True,
-        )
-
-    external_summary = summary[summary["strategy_book_scope"].eq("委外")].copy()
-    external_label_order = [label for label in STRATEGY_BOOK_LABEL_ORDER if label.startswith("委外-")]
-    if not external_summary.empty and external_summary["record_count_current"].sum() > 0:
-        st.caption("委外账户单独放大展示，避免 5 亿级别账户在全量市值图中被委内大类压缩。")
-        external_chart_cols = st.columns(2)
-        with external_chart_cols[0]:
-            render_bar_chart(
-                external_summary,
-                "full_market_value_current",
-                "strategy_book_display_label",
-                "委外账户市值（放大）",
-                display_names_for_mode(comparison_mode)["full_market_value_current"],
-                limit=len(external_label_order),
-                label_order=external_label_order,
-                comparison_mode=comparison_mode,
-                empty_message="当前委外账户暂无可展示的市值。",
-                show_value_labels=True,
-            )
-        with external_chart_cols[1]:
-            render_bar_chart(
-                external_summary,
-                "comprehensive_income_mtd_current",
-                "strategy_book_display_label",
-                "委外账户综合收益额（放大）",
-                display_names_for_mode(comparison_mode)["comprehensive_income_mtd_current"],
-                limit=len(external_label_order),
-                label_order=external_label_order,
-                comparison_mode=comparison_mode,
-                empty_message="当前委外账户暂无可展示的收益额。",
-                show_value_labels=True,
-            )
+    explorer.performance_chart(summary, "books")
 
     if not detail.empty:
         st.dataframe(
@@ -3233,452 +2360,18 @@ def account_duration_summary(data: pd.DataFrame, current_month: str) -> pd.DataF
     return summary[columns]
 
 
-def render_duration_chart(duration_summary: pd.DataFrame, comparison_mode: str) -> None:
-    if duration_summary.empty or "weighted_duration" not in duration_summary:
-        st.info("当前源数据没有可展示的久期字段。")
-        return
+def render_monthly_trends(data: pd.DataFrame, comparison_mode: str, current: str = "") -> None:
+    from review_history import render_history
 
-    chart_data = duration_summary.copy()
-    chart_data["weighted_duration"] = pd.to_numeric(chart_data["weighted_duration"], errors="coerce")
-    chart_data = chart_data[chart_data["weighted_duration"].notna()]
-    if chart_data.empty:
-        st.info("当前账户暂无可展示的有效久期。")
-        return
-
-    account_order = ordered_account_labels(chart_data["account_bucket"].tolist())
-    chart_data["account_bucket"] = chart_data["account_bucket"].astype(str)
-    chart_data["_duration_label"] = chart_data["weighted_duration"].map(lambda value: f"{value:,.2f}")
-    max_duration = max(float(chart_data["weighted_duration"].max()), 1.0)
-    tooltips = [
-        alt.Tooltip("account_bucket:N", title="账户"),
-        alt.Tooltip("weighted_duration:Q", title="账户加权久期", format=",.2f"),
-        alt.Tooltip("duration_market_value:Q", title="纳入久期计算市值(亿)", format=",.2f"),
-        alt.Tooltip("duration_coverage_ratio:Q", title="久期市值覆盖率", format=".2%"),
-        alt.Tooltip(
-            "full_market_value_current:Q",
-            title=display_names_for_mode(comparison_mode)["full_market_value_current"],
-            format=",.2f",
-        ),
-        alt.Tooltip("duration_asset_count:Q", title="纳入久期资产数", format=",.0f"),
-    ]
-    x_duration = alt.X(
-        "weighted_duration:Q",
-        title="账户加权久期",
-        axis=alt.Axis(format=",.1f"),
-        scale=alt.Scale(domain=[0, max_duration * 1.08]),
-    )
-    y_duration = alt.Y(
-        "account_bucket:N",
-        title=None,
-        sort=account_order,
-        axis=alt.Axis(labelLimit=180),
-    )
-    bars = (
-        alt.Chart(chart_data)
-        .mark_bar(color=POSITIVE_COLOR, cornerRadiusEnd=2)
-        .encode(
-            x=x_duration,
-            y=y_duration,
-            tooltip=tooltips,
-        )
-    )
-    value_labels = (
-        alt.Chart(chart_data)
-        .mark_text(align="left", baseline="middle", dx=5, color="#475569", fontSize=11)
-        .encode(
-            x=x_duration,
-            y=y_duration,
-            text=alt.Text("_duration_label:N"),
-        )
-    )
-    chart = (
-        (bars + value_labels)
-        .properties(title="账户加权久期", height=_bar_height(len(chart_data)))
-        .configure_view(strokeWidth=0)
-        .configure_title(anchor="start", color=POSITIVE_COLOR, fontSize=15)
-    )
-    st.altair_chart(chart, width="stretch")
-
-
-def render_monthly_trends(data: pd.DataFrame, comparison_mode: str) -> None:
-    if data.empty:
-        st.info("暂无可展示的数据时点趋势。")
-        return
-
-    working = data[["snapshot_date", "asset_class", "full_market_value", "finance_income_mtd", "comprehensive_income_mtd", "finance_income_ytd", "comprehensive_income_ytd"]].copy()
-    working["_asset_class"] = working["asset_class"].astype(str)
-    working["_repo_financing"] = np.where(
-        working["_asset_class"].isin(REPO_FINANCING_ASSET_CLASSES),
-        pd.to_numeric(working["full_market_value"], errors="coerce").fillna(0.0).abs(),
-        0.0,
-    )
-    working["_reverse_repo"] = np.where(
-        working["_asset_class"].isin(REVERSE_REPO_ASSET_CLASSES),
-        pd.to_numeric(working["full_market_value"], errors="coerce").fillna(0.0).abs(),
-        0.0,
-    )
-
-    monthly = (
-        working.groupby("snapshot_date", dropna=False)
-        .agg(
-            full_market_value=("full_market_value", "sum"),
-            finance_income_mtd=("finance_income_mtd", "sum"),
-            comprehensive_income_mtd=("comprehensive_income_mtd", "sum"),
-            finance_income_ytd=("finance_income_ytd", "sum"),
-            comprehensive_income_ytd=("comprehensive_income_ytd", "sum"),
-            repo_financing=("_repo_financing", "sum"),
-            reverse_repo=("_reverse_repo", "sum"),
-        )
-        .reset_index()
-        .sort_values("snapshot_date")
-    )
-    if monthly.empty:
-        st.info("暂无可展示的数据时点趋势。")
-        return
-
-    monthly["net_repo_financing"] = monthly["repo_financing"] - monthly["reverse_repo"]
-    monthly["repo_financing_ratio"] = (
-        monthly["repo_financing"] / monthly["full_market_value"].replace(0.0, np.nan)
-    )
-    month_order = monthly["snapshot_date"].astype(str).tolist()
-    market_min = float(monthly["full_market_value"].min())
-    market_max = float(monthly["full_market_value"].max())
-    market_padding = max((market_max - market_min) * 0.25, market_max * 0.004)
-    market_baseline = max(0.0, market_min - market_padding)
-    monthly["market_baseline"] = market_baseline
-
-    scale_tooltip = [
-        alt.Tooltip("snapshot_date:N", title="数据时点"),
-        alt.Tooltip("full_market_value:Q", title="全价市值(亿)", format=",.2f"),
-        alt.Tooltip("repo_financing:Q", title="正回购融资余额(亿)", format=",.2f"),
-        alt.Tooltip("repo_financing_ratio:Q", title="正回购融资/全价市值", format=".2%"),
-        alt.Tooltip("reverse_repo:Q", title="买入返售/逆回购余额(亿)", format=",.2f"),
-        alt.Tooltip("net_repo_financing:Q", title="净回购融资余额(亿)", format=",.2f"),
-    ]
-    scale_bars = (
-        alt.Chart(monthly)
-        .mark_bar(color=POSITIVE_COLOR, cornerRadiusTopLeft=4, cornerRadiusTopRight=4, width=44)
-        .encode(
-            x=alt.X(
-                "snapshot_date:N",
-                title=None,
-                sort=month_order,
-                axis=alt.Axis(labelAngle=0),
-            ),
-            y=alt.Y(
-                "full_market_value:Q",
-                title="全价市值(亿)",
-                scale=alt.Scale(domain=[market_baseline, market_max + market_padding]),
-            ),
-            y2="market_baseline:Q",
-            tooltip=scale_tooltip,
-        )
-    )
-    scale_labels = (
-        alt.Chart(monthly)
-        .mark_text(dy=-8, color=POSITIVE_COLOR, fontWeight=600)
-        .encode(
-            x=alt.X("snapshot_date:N", sort=month_order),
-            y=alt.Y(
-                "full_market_value:Q",
-                axis=None,
-                scale=alt.Scale(domain=[market_baseline, market_max + market_padding]),
-            ),
-            text=alt.Text("full_market_value:Q", format=",.0f"),
-            tooltip=scale_tooltip,
-        )
-    )
-    repo_line = (
-        alt.Chart(monthly)
-        .mark_line(color=NEGATIVE_COLOR, point=alt.OverlayMarkDef(color=NEGATIVE_COLOR, size=70), strokeWidth=2.5)
-        .encode(
-            x=alt.X("snapshot_date:N", title=None, sort=month_order, axis=alt.Axis(labelAngle=0)),
-            y=alt.Y(
-                "repo_financing:Q",
-                title=None,
-                axis=alt.Axis(labels=False, ticks=False, domain=False, title=None),
-                scale=alt.Scale(zero=False),
-            ),
-            tooltip=scale_tooltip,
-        )
-    )
-    repo_labels = (
-        alt.Chart(monthly)
-        .mark_text(dy=-12, color=NEGATIVE_COLOR, fontWeight=600)
-        .encode(
-            x=alt.X("snapshot_date:N", sort=month_order),
-            y=alt.Y(
-                "repo_financing:Q",
-                axis=None,
-                scale=alt.Scale(zero=False),
-            ),
-            text=alt.Text("repo_financing:Q", format=",.0f"),
-            tooltip=scale_tooltip,
-        )
-    )
-    scale_chart = (
-        alt.layer(scale_bars, scale_labels, repo_line, repo_labels)
-        .resolve_scale(y="independent")
-        .properties(title="规模与正回购融资余额", height=300)
-        .configure_view(strokeWidth=0)
-        .configure_title(anchor="start", color=POSITIVE_COLOR, fontSize=15)
-    )
-
-    mtd_label_finance = "当月财务收益"
-    mtd_label_comprehensive = "当月综合收益"
-    ytd_label_finance = "年初以来财务收益"
-    ytd_label_comprehensive = "年初以来综合收益"
-    income_bar_long = monthly.melt(
-        id_vars=["snapshot_date"],
-        value_vars=["finance_income_mtd", "comprehensive_income_mtd"],
-        var_name="income_type",
-        value_name="income_value",
-    )
-    income_bar_long["income_type"] = income_bar_long["income_type"].map(
-        {
-            "finance_income_mtd": mtd_label_finance,
-            "comprehensive_income_mtd": mtd_label_comprehensive,
-        }
-    )
-    income_point_long = monthly.melt(
-        id_vars=["snapshot_date"],
-        value_vars=["finance_income_ytd", "comprehensive_income_ytd"],
-        var_name="income_type",
-        value_name="income_value",
-    )
-    income_point_long["income_type"] = income_point_long["income_type"].map(
-        {
-            "finance_income_ytd": ytd_label_finance,
-            "comprehensive_income_ytd": ytd_label_comprehensive,
-        }
-    )
-    income_point_long["offset_type"] = income_point_long["income_type"].map(
-        {
-            ytd_label_finance: mtd_label_finance,
-            ytd_label_comprehensive: mtd_label_comprehensive,
-        }
-    )
-    income_domain = [
-        mtd_label_finance,
-        mtd_label_comprehensive,
-        ytd_label_finance,
-        ytd_label_comprehensive,
-    ]
-    income_colors = [NEUTRAL_COLOR, POSITIVE_COLOR, "#C9A84C", "#2F6B4F"]
-    income_tooltip = [
-        alt.Tooltip("snapshot_date:N", title="数据时点"),
-        alt.Tooltip("income_type:N", title="收益口径"),
-        alt.Tooltip("income_value:Q", title="收益(亿)", format=",.2f"),
-    ]
-    income_bars = (
-        alt.Chart(income_bar_long)
-        .mark_bar(cornerRadiusTopLeft=3, cornerRadiusTopRight=3)
-        .encode(
-            x=alt.X("snapshot_date:N", title=None, sort=month_order, axis=alt.Axis(labelAngle=0)),
-            xOffset=alt.XOffset("income_type:N", sort=[mtd_label_finance, mtd_label_comprehensive]),
-            y=alt.Y("income_value:Q", title="收益(亿)"),
-            color=alt.Color(
-                "income_type:N",
-                title=None,
-                scale=alt.Scale(domain=income_domain, range=income_colors),
-                legend=alt.Legend(orient="top", columns=2),
-            ),
-            tooltip=income_tooltip,
-        )
-    )
-    income_lines = (
-        alt.Chart(income_point_long)
-        .mark_line(strokeWidth=2.4, opacity=0.9)
-        .encode(
-            x=alt.X("snapshot_date:N", title=None, sort=month_order, axis=alt.Axis(labelAngle=0)),
-            y=alt.Y("income_value:Q", title="收益(亿)"),
-            color=alt.Color(
-                "income_type:N",
-                title=None,
-                scale=alt.Scale(domain=income_domain, range=income_colors),
-                legend=alt.Legend(orient="top", columns=2),
-            ),
-            detail=alt.Detail("income_type:N"),
-            tooltip=income_tooltip,
-        )
-    )
-    income_points = (
-        alt.Chart(income_point_long)
-        .mark_point(filled=True, size=100, stroke="white", strokeWidth=1.4)
-        .encode(
-            x=alt.X("snapshot_date:N", title=None, sort=month_order, axis=alt.Axis(labelAngle=0)),
-            y=alt.Y("income_value:Q", title="收益(亿)"),
-            color=alt.Color(
-                "income_type:N",
-                title=None,
-                scale=alt.Scale(domain=income_domain, range=income_colors),
-                legend=alt.Legend(orient="top", columns=2),
-            ),
-            tooltip=income_tooltip,
-        )
-    )
-    zero_rule = alt.Chart(pd.DataFrame({"y": [0]})).mark_rule(color="#475569", opacity=0.45).encode(y="y:Q")
-    income_chart = (
-        (income_bars + income_lines + income_points + zero_rule)
-        .properties(title="收益趋势：当月截至数据时点 + 年初以来累计趋势", height=300)
-        .configure_view(strokeWidth=0)
-        .configure_title(anchor="start", color=POSITIVE_COLOR, fontSize=15)
-    )
-
-    trend_cols = st.columns([0.9, 1.1])
-    trend_cols[0].altair_chart(scale_chart, width="stretch")
-    trend_cols[1].altair_chart(income_chart, width="stretch")
+    render_history(data, current, REPO_FINANCING_ASSET_CLASSES, REVERSE_REPO_ASSET_CLASSES)
 
 
 def render_heatmap(class_summary: pd.DataFrame, selected_account: str, comparison_mode: str) -> None:
-    metric = "comprehensive_income_mtd_current"
-    value_title = display_names_for_mode(comparison_mode)[metric]
-    return_metric = "comprehensive_return_mtd"
-    return_title = display_names_for_mode(comparison_mode)[return_metric]
-    if selected_account != ALL:
-        render_bar_chart(
-            class_summary,
-            metric,
-            "asset_class",
-            f"{selected_label(selected_account)}：投资品种综合收益贡献",
-            value_title,
-            limit=12,
-            selection="abs",
-            comparison_mode=comparison_mode,
-            empty_message="当前账户暂无可展示的投资品种收益贡献。",
-        )
-        return
+    from review_matrix import render_account_matrix
 
-    if not _has_chart_values(class_summary, metric):
-        st.info("暂无可展示的账户 × 投资品种收益热力图。")
-        return
-
-    working = class_summary.copy()
-    working[metric] = _numeric_series(working, metric)
-    working = working[working[metric].abs() > CHART_EPSILON]
-    account_order = (
-        working.groupby("account_bucket")[metric]
-        .sum()
-        .abs()
-        .sort_values(ascending=False)
-        .head(10)
-        .index.astype(str)
-        .tolist()
-    )
-    class_order = (
-        working.groupby("asset_class")[metric]
-        .sum()
-        .abs()
-        .sort_values(ascending=False)
-        .head(12)
-        .index.astype(str)
-        .tolist()
-    )
-    chart_data = working[
-        working["account_bucket"].astype(str).isin(account_order)
-        & working["asset_class"].astype(str).isin(class_order)
-    ].copy()
-    chart_data["account_bucket"] = chart_data["account_bucket"].astype(str)
-    chart_data["asset_class"] = chart_data["asset_class"].astype(str)
-    chart_data["_is_funding_asset_class"] = chart_data["asset_class"].map(is_funding_asset_class)
-    chart_data[return_metric] = pd.to_numeric(chart_data[return_metric], errors="coerce")
-    chart_data["_color_note"] = np.where(
-        chart_data["_is_funding_asset_class"],
-        "回购/融资科目：使用中性颜色",
-        "按排名强度染色，真实值见 tooltip",
-    )
-    chart_data["full_market_value_current"] = pd.to_numeric(
-        chart_data["full_market_value_current"],
-        errors="coerce",
-    )
-    chart_data["_amount_value"] = pd.to_numeric(chart_data[metric], errors="coerce")
-    chart_data["_return_value"] = pd.to_numeric(chart_data[return_metric], errors="coerce")
-
-    def absolute_rank_percentile(value_col: str) -> pd.Series:
-        values = pd.to_numeric(chart_data[value_col], errors="coerce")
-        valid = (
-            ~chart_data["_is_funding_asset_class"]
-            & values.notna()
-            & (values.abs() > CHART_EPSILON)
-        )
-        ranks = pd.Series(np.nan, index=chart_data.index, dtype=float)
-        ranks.loc[valid] = values.loc[valid].abs().rank(method="average", pct=True)
-        return ranks
-
-    amount_rank = absolute_rank_percentile("_amount_value")
-    return_rank = absolute_rank_percentile("_return_value")
-    amount_sign = np.sign(chart_data["_amount_value"].fillna(0.0))
-    return_sign = np.sign(chart_data["_return_value"].fillna(0.0))
-    amount_weight = np.sqrt(amount_rank.fillna(0.0))
-    chart_data["_amount_rank_score"] = amount_sign * amount_rank
-    chart_data["_return_weighted_score"] = return_sign * return_rank * amount_weight
-
-    heatmap_height = max(220, min(600, len(class_order) * 26 + 52))
-
-    def heatmap_chart(score_col: str, title: str, legend_title: str):
-        return (
-            alt.Chart(chart_data)
-            .mark_rect(stroke="#E5E1D8", strokeWidth=0.55)
-            .encode(
-                x=alt.X(
-                    "account_bucket:N",
-                    title="账户",
-                    sort=account_order,
-                    axis=alt.Axis(labelAngle=-35, labelLimit=120),
-                ),
-                y=alt.Y(
-                    "asset_class:N",
-                    title="投资品种",
-                    sort=class_order,
-                    axis=alt.Axis(labelLimit=150),
-                ),
-                color=alt.condition(
-                    "datum._is_funding_asset_class",
-                    alt.value(FUNDING_COLOR),
-                    alt.Color(
-                        f"{score_col}:Q",
-                        title=legend_title,
-                        scale=alt.Scale(
-                            domain=[-1, -0.25, 0, 0.25, 1],
-                            range=[
-                                NEGATIVE_COLOR,
-                                HEATMAP_NEGATIVE_LIGHT,
-                                HEATMAP_NEUTRAL_COLOR,
-                                HEATMAP_POSITIVE_LIGHT,
-                                POSITIVE_COLOR,
-                            ],
-                        ),
-                    ),
-                ),
-                tooltip=[
-                    alt.Tooltip("account_bucket:N", title="账户"),
-                    alt.Tooltip("asset_class:N", title="投资品种"),
-                    alt.Tooltip(f"{metric}:Q", title=value_title, format=",.2f"),
-                    alt.Tooltip(f"{return_metric}:Q", title=return_title, format=".2%"),
-                    alt.Tooltip("_amount_rank_score:Q", title="金额排名强度", format=".2f"),
-                    alt.Tooltip("_return_weighted_score:Q", title="收益率加权排名强度", format=".2f"),
-                    alt.Tooltip("_color_note:N", title="颜色口径"),
-                    alt.Tooltip("full_market_value_current:Q", title="当前全价市值(亿)", format=",.2f"),
-                ],
-            )
-            .properties(title=title, height=heatmap_height)
-            .configure_view(strokeWidth=0)
-            .configure_title(anchor="start", color=POSITIVE_COLOR, fontSize=15)
-        )
-
-    return_chart = heatmap_chart(
-        "_return_weighted_score",
-        "账户 × 投资品种综合收益率热力图",
-        "收益率加权排名强度",
-    )
-    amount_chart = heatmap_chart(
-        "_amount_rank_score",
-        "账户 × 投资品种综合收益金额热力图",
-        "金额贡献排名强度",
-    )
-    st.altair_chart(return_chart, width="stretch")
-    st.altair_chart(amount_chart, width="stretch")
-    st.caption("颜色说明：两张热力图共用账户和投资品种排序；颜色按排名强度展示，正数使用浅蓝到深蓝，负数使用浅红到深红，精确值以 tooltip 和下方表格为准；正回购、逆回购按回购/融资科目处理，使用中性灰蓝色。")
+    account = None if selected_account == ALL else selected_account
+    period = "年初以来" if comparison_mode == YEAR_TO_DATE_MODE else "本月以来"
+    render_account_matrix(class_summary, account, period, FUNDING_ASSET_CLASSES)
 
 
 def manager_attribution_metric_config(
@@ -3907,7 +2600,7 @@ def render_manager_contribution_ranking(
     income_metric = str(period["income"])
     return_metric = str(period["return"])
     short_label = str(period["short_label"])
-    metric, metric_label, value_title, axis_format = manager_attribution_metric_config(
+    metric, _, value_title, axis_format = manager_attribution_metric_config(
         period_choice,
         view_choice,
     )
@@ -3919,7 +2612,7 @@ def render_manager_contribution_ranking(
         if is_return_view
         else f"{short_label}综合收益率"
     )
-    secondary_format = ",.2f" if is_return_view else ".2%"
+    secondary_format = ",.5f" if is_return_view else ".4%"
     chart_data = summary.copy()
     chart_data[metric] = pd.to_numeric(chart_data[metric], errors="coerce")
     chart_data = chart_data.dropna(subset=[metric]).reset_index(drop=True)
@@ -3945,11 +2638,6 @@ def render_manager_contribution_ranking(
     chart_data = chart_data.sort_values(
         ["_value", "_entity_label"], ascending=[False, True], kind="stable"
     )
-    entity_order = chart_data["_entity_label"].tolist()
-    chart_data["_value_label"] = chart_data["_value"].map(
-        lambda value: f"{value:+.2%}" if is_return_view else f"{value:+,.2f}"
-    )
-    chart_data["_direction"] = np.where(chart_data["_value"] >= 0, "贡献", "拖累")
     full_ranks = pd.to_numeric(summary[metric], errors="coerce").rank(
         method="min",
         ascending=False,
@@ -3959,39 +2647,11 @@ def render_manager_contribution_ranking(
     chart_data["_rank_label"] = chart_data["_board_rank"].map(
         lambda value: f"第 {int(value)} / {full_ranks.count()} 名" if pd.notna(value) else "无排名"
     )
-    # Keep a fixed transition per unit so changing the period does not change
-    # the compression rule. Pad in display space to leave room for end labels.
-    scale_constant = 0.01 if is_return_view else 1.0
-    bounds = np.array([
-        min(float(chart_data["_value"].min()), 0.0),
-        max(float(chart_data["_value"].max()), 0.0),
-    ])
-    display_bounds = np.sign(bounds) * np.log1p(np.abs(bounds) / scale_constant)
-    display_span = max(float(display_bounds[1] - display_bounds[0]), 1.0)
-    padded_bounds = display_bounds + np.array([-0.12, 0.12]) * display_span
-    domain = (
-        np.sign(padded_bounds) * scale_constant * np.expm1(np.abs(padded_bounds))
-    ).tolist()
-    x_scale = alt.Scale(type="symlog", constant=scale_constant, domain=domain)
-    y_encoding = alt.Y(
-        "_entity_label:N",
-        title=None,
-        # All layers share one order, including the positive/negative label subsets.
-        sort=entity_order,
-        scale=alt.Scale(domain=entity_order),
-        axis=alt.Axis(labelLimit=250),
-    )
-    x_encoding = alt.X(
-        "_value:Q",
-        title=value_title,
-        scale=x_scale,
-        axis=alt.Axis(format=axis_format),
-    )
     tooltips = [
         alt.Tooltip("_entity_label:N", title="归因主体"),
-        alt.Tooltip("_value:Q", title=value_title, format=",.2f" if not is_return_view else ".2%"),
+        alt.Tooltip("_value:Q", title=value_title, format="+,.5f" if not is_return_view else "+.4%"),
         alt.Tooltip(secondary_metric + ":Q", title=secondary_title, format=secondary_format),
-        alt.Tooltip("full_market_value:Q", title="当前市值(亿)", format=",.2f"),
+        alt.Tooltip("full_market_value:Q", title="当前市值(亿)", format=",.5f"),
         alt.Tooltip("_rank_label:N", title="全板块排名"),
     ]
     capital_metric = "avg_capital_ytd" if period_choice == YEAR_TO_DATE_MODE else "avg_capital_mtd"
@@ -4000,48 +2660,96 @@ def render_manager_contribution_ranking(
             3,
             alt.Tooltip(f"{capital_metric}:Q", title=f"{short_label}平均资金占用(亿)", format=",.4f"),
         )
-    bars = (
-        alt.Chart(chart_data)
-        .mark_bar(cornerRadiusEnd=3)
-        .encode(
-            x=x_encoding,
-            y=y_encoding,
-            color=alt.Color(
-                "_direction:N",
-                title=None,
-                scale=alt.Scale(
-                    domain=["贡献", "拖累"],
-                    range=["#2F7A6B", NEGATIVE_COLOR],
-                ),
-                legend=None,
-            ),
-            tooltip=tooltips,
-        )
+    _render_manager_tracks(
+        chart_data, "_entity_label", value_title, axis_format, tooltips,
+        symlog_constant=0.01 if is_return_view else 1.0, is_rate=is_return_view,
     )
-    zero_rule = alt.Chart(pd.DataFrame({"x": [0.0]})).mark_rule(
-        color="#64748B",
-        opacity=0.65,
-    ).encode(x=alt.X("x:Q", scale=x_scale))
-    positive_labels = (
-        alt.Chart(chart_data[chart_data["_value"] >= 0])
-        .mark_text(align="left", baseline="middle", dx=7, fontSize=11, fontWeight=600)
-        .encode(x=x_encoding, y=y_encoding, text="_value_label:N")
-    )
-    negative_labels = (
-        alt.Chart(chart_data[chart_data["_value"] < 0])
-        .mark_text(align="right", baseline="middle", dx=-7, fontSize=11, fontWeight=600)
-        .encode(x=x_encoding, y=y_encoding, text="_value_label:N")
-    )
-    chart = (
-        (bars + zero_rule + positive_labels + negative_labels)
-        .properties(height=max(320, len(chart_data) * 26))
-        .configure_view(strokeWidth=0)
-    )
-    st.altair_chart(chart, width="stretch")
     st.caption(
         f"已展示 {len(chart_data)} / {len(summary)} 个主体，按{metric_text}降序。"
-        "横轴为对称对数刻度，实际值见标签。"
+        "横轴采用对称对数刻度，右侧为实际值。悬停任一行查看排名及规模。"
     )
+
+
+def _manager_point_label(value: float, is_rate: bool) -> str:
+    if value == 0:
+        return "0.00%" if is_rate else "0.00"
+    if is_rate:
+        return f"{value:+.2%}" if abs(value) >= 0.00005 else f"{value * 100:+.2g}%"
+    if abs(value) < 0.005:
+        return f"{value * 10000:+.3g}万"
+    return f"{value:+,.2f}"
+
+
+def _render_manager_tracks(
+    data: pd.DataFrame, label: str, title: str, axis_format: str, tooltips: list,
+    *, symlog_constant: float | None = None, is_rate: bool = False, compact: bool = False,
+) -> None:
+    """Project signed values from zero; use a single row target for both line and label."""
+    from manager_position_views import show_manager_chart_values
+
+    display_fields = [label, "_value", *(item.to_dict()["field"] for item in tooltips)]
+    rows = data[list(dict.fromkeys(display_fields))].sort_values(
+        ["_value", label], ascending=[False, True], kind="stable",
+    ).copy()
+    rows["_value_label"] = rows["_value"].map(lambda n: _manager_point_label(n, is_rate))
+    rows["_accent"] = np.select(
+        [rows["_value"].gt(0), rows["_value"].lt(0)], ["#008D85", "#D6554B"], default="#778BA6"
+    )
+    lo, hi = min(rows["_value"].min(), 0.0), max(rows["_value"].max(), 0.0)
+    if lo == hi:
+        lo, hi = (-0.01, 0.01) if is_rate else (-1, 1)
+
+    # Keep a fixed label gutter in pixels, independent of scale, sign and window width.
+    scale = alt.Scale(
+        type="symlog" if symlog_constant is not None else "linear",
+        constant=symlog_constant if symlog_constant is not None else alt.Undefined,
+        domain=[lo, hi], nice=False, rangeMin=7, rangeMax=alt.ExprRef(expr="max(22, width - 75)"),
+    )
+    x = alt.X(
+        "_value:Q", title=title, scale=scale,
+        axis=alt.Axis(
+            format=axis_format, labelFlush=True, tickCount=4 if compact else 7,
+            labelOverlap="greedy", gridColor="#E1E9F2", domain=False, tickSize=0, labelPadding=7,
+        ),
+    )
+    y = alt.Y(
+        f"{label}:N", title=None, sort=rows[label].tolist(),
+        axis=alt.Axis(labelLimit=124 if compact else 230, labelPadding=10, ticks=False, domain=False),
+    )
+    active = alt.selection_point(fields=[label], on="pointerover", clear="pointerout", toggle=False)
+    base = alt.Chart(rows).encode(y=y)
+    accent = alt.Color("_accent:N", scale=None, legend=None)
+    tracks = base.mark_rule(strokeCap="round").encode(
+        x=x, x2=alt.X2(datum=0), color=accent,
+        opacity=alt.condition(active, alt.value(0.65), alt.value(0.18)),
+        strokeWidth=alt.condition(active, alt.value(4), alt.value(2.5), empty=False),
+    )
+    origin = alt.Chart(pd.DataFrame({"zero": [0.0]})).mark_rule(
+        color="#92A9C5", strokeWidth=1,
+    ).encode(x=alt.X("zero:Q", scale=scale))
+    points = base.mark_point(filled=True, stroke="#FAFCFF", strokeWidth=1.5).encode(
+        x=x, color=accent,
+        shape=alt.condition(alt.datum._value < 0, alt.value("diamond"), alt.value("circle")),
+        size=alt.condition(active, alt.value(165), alt.value(82), empty=False),
+        opacity=alt.condition(active, alt.value(1), alt.value(0.4)),
+    )
+    values = base.mark_text(align="right", dx=-3, fontSize=11, fontWeight=600).encode(
+        x=alt.value("width"), text="_value_label:N",
+        color=alt.condition(alt.datum._value < 0, alt.value("#AE3935"), alt.value("#152F50")),
+    )
+    hit_rows = base.mark_rect(color="#3869CF", cornerRadius=4).encode(
+        x=alt.value(0), x2=alt.value("width"),
+        opacity=alt.condition(active, alt.value(0.09), alt.value(0.001), empty=False),
+        tooltip=tooltips,
+    ).add_params(active)
+    chart = (
+        (tracks + origin + points + values + hit_rows)
+        .properties(height=338 if compact else max(320, len(rows) * 25), background="#FAFCFF")
+        .configure_axis(labelColor="#152F50", titleColor="#152F50", titlePadding=10, labelFontSize=11)
+        .configure_view(stroke=None)
+    )
+    st.altair_chart(chart, width="stretch", theme=None)
+    show_manager_chart_values(rows, "查看资产贡献明细" if compact else "查看图中精确值", tooltips)
 
 
 def render_manager_comparison_ranking(
@@ -4074,78 +2782,19 @@ def render_manager_comparison_ranking(
         + chart_data["attribution_scope"].astype(str)
     )
     chart_data["_value"] = chart_data["full_market_value_delta"]
-    chart_data["_value_label"] = chart_data["_value"].map(lambda value: f"{value:+,.2f}")
-    chart_data["_direction"] = np.where(chart_data["_value"] >= 0, "增加", "减少")
-    value_span = max(
-        float(chart_data["_value"].max() - chart_data["_value"].min()),
-        float(chart_data["_value"].abs().max()),
-        1.0,
-    )
-    domain = [
-        min(float(chart_data["_value"].min()), 0.0) - value_span * 0.12,
-        max(float(chart_data["_value"].max()), 0.0) + value_span * 0.12,
+    title = "较对比时点市值变化(亿)"
+    tooltips = [
+        alt.Tooltip("_entity_label:N", title="归因主体"),
+        alt.Tooltip("_value:Q", title=title, format="+,.5f"),
+        alt.Tooltip("current_full_market_value:Q", title="当前市值(亿)", format=",.5f"),
+        alt.Tooltip("prior_full_market_value:Q", title="对比时点市值(亿)", format=",.5f"),
+        alt.Tooltip("estimated_flow:Q", title=f"{flow_label}(亿)", format="+,.5f"),
     ]
-    y_encoding = alt.Y(
-        "_entity_label:N",
-        title=None,
-        sort=alt.SortField(field="_value", order="descending"),
-        axis=alt.Axis(labelLimit=250),
-    )
-    x_encoding = alt.X(
-        "_value:Q",
-        title="较对比时点市值变化(亿)",
-        scale=alt.Scale(domain=domain),
-        axis=alt.Axis(format=",.1f"),
-    )
-    bars = (
-        alt.Chart(chart_data)
-        .mark_bar(cornerRadiusEnd=3)
-        .encode(
-            x=x_encoding,
-            y=y_encoding,
-            color=alt.Color(
-                "_direction:N",
-                title=None,
-                scale=alt.Scale(
-                    domain=["增加", "减少"],
-                    range=["#2F7A6B", NEGATIVE_COLOR],
-                ),
-                legend=None,
-            ),
-            tooltip=[
-                alt.Tooltip("_entity_label:N", title="归因主体"),
-                alt.Tooltip("_value:Q", title="较对比时点市值变化(亿)", format=",.2f"),
-                alt.Tooltip("current_full_market_value:Q", title="当前市值(亿)", format=",.2f"),
-                alt.Tooltip("prior_full_market_value:Q", title="对比时点市值(亿)", format=",.2f"),
-                alt.Tooltip("estimated_flow:Q", title=f"{flow_label}(亿)", format=",.2f"),
-            ],
-        )
-    )
-    zero_rule = alt.Chart(pd.DataFrame({"x": [0.0]})).mark_rule(
-        color="#64748B",
-        opacity=0.65,
-    ).encode(x="x:Q")
-    positive_labels = (
-        alt.Chart(chart_data[chart_data["_value"] >= 0])
-        .mark_text(align="left", baseline="middle", dx=7, fontSize=11, fontWeight=600)
-        .encode(x=x_encoding, y=y_encoding, text="_value_label:N")
-    )
-    negative_labels = (
-        alt.Chart(chart_data[chart_data["_value"] < 0])
-        .mark_text(align="right", baseline="middle", dx=-7, fontSize=11, fontWeight=600)
-        .encode(x=x_encoding, y=y_encoding, text="_value_label:N")
-    )
-    chart = (
-        (bars + zero_rule + positive_labels + negative_labels)
-        .properties(height=max(320, len(chart_data) * 26))
-        .configure_view(strokeWidth=0)
-    )
     st.markdown("#### 较对比时点市值变化全景")
-    st.caption("市值变化包含价格及归属调整。")
-    st.altair_chart(chart, width="stretch")
+    _render_manager_tracks(chart_data, "_entity_label", title, ",.1f", tooltips)
     st.caption(
-        f"当前时点 {snapshot_display_label(current_snapshot)} 对比 "
-        f"{snapshot_display_label(prior_snapshot)}；绿色为市值增加，红色为市值减少。"
+        f"{snapshot_display_label(current_snapshot)} 对比 {snapshot_display_label(prior_snapshot)}。"
+        "悬停查看两期市值，变化包含价格及归属调整。"
     )
 
 
@@ -4273,56 +2922,23 @@ def render_manager_asset_contribution_chart(
         + chart_data.loc[duplicate_names, "account_bucket"].astype(str)
     )
     chart_data["_value"] = pd.to_numeric(chart_data[income_metric], errors="coerce")
-    chart_data["_value_label"] = chart_data["_value"].map(lambda value: f"{value:+,.2f}")
-    chart_data["_direction"] = np.where(chart_data["_value"] >= 0, "贡献", "拖累")
-    y_encoding = alt.Y(
-        "_asset_label:N",
-        title=None,
-        sort=chart_data.sort_values("_value", ascending=False)["_asset_label"].tolist(),
-        axis=alt.Axis(labelLimit=124),
-    )
-    left, right = min(0.0, chart_data["_value"].min()), max(0.0, chart_data["_value"].max())
-    # Reserve a right margin for the aligned income labels, including all-negative selections.
-    income_scale = alt.Scale(domain=[left, right + 0.4 * (right - left)], nice=False)
-    bars = (
-        alt.Chart(chart_data)
-        .mark_bar(cornerRadiusEnd=3)
-        .encode(
-            x=alt.X(
-                "_value:Q", title=f"{short_label}综合收益额(亿)",
-                axis=alt.Axis(format=",.1f", labelFlush=True, tickCount=5), scale=income_scale,
-            ),
-            y=y_encoding,
-            color=alt.Color(
-                "_direction:N",
-                scale=alt.Scale(domain=["贡献", "拖累"], range=["#2F7A6B", NEGATIVE_COLOR]),
-                legend=None,
-            ),
-            tooltip=[
-                alt.Tooltip("asset_name:N", title="资产名称"),
-                alt.Tooltip("asset_class:N", title="投资品种"),
-                alt.Tooltip("account_bucket:N", title="账户"),
-                alt.Tooltip("_value:Q", title=f"{short_label}综合收益额(亿)", format=",.2f"),
-                alt.Tooltip(f"{return_metric}:Q", title=f"{short_label}综合收益率", format=".2%"),
-                alt.Tooltip("full_market_value:Q", title="当前市值(亿)", format=",.2f"),
-            ],
-        )
-    )
-    zero_rule = alt.Chart(pd.DataFrame({"x": [0.0]})).mark_rule(
-        color="#64748B",
-        opacity=0.65,
-    ).encode(x=alt.X("x:Q", scale=income_scale))
-    # Keep the exact income visible without requiring a hover in the paired chart.
-    labels = (
-        alt.Chart(chart_data)
-        .mark_text(align="right", dx=-3, fontSize=11, color="#1B3A5C")
-        .encode(
-            x=alt.value("width"), y=y_encoding, text="_value_label:N",
-            tooltip=[alt.Tooltip("asset_name:N", title="资产名称")],
-        )
-    )
-    chart = (bars + zero_rule + labels).properties(height=338).configure_view(strokeWidth=0)
-    st.altair_chart(chart, width="stretch")
+    # Some positions share both a display name and an account. Never overlay their dots.
+    labels = chart_data["_asset_label"]
+    if labels.duplicated().any():
+        occurrence = labels.groupby(labels, sort=False).cumcount().add(1)
+        chart_data["_asset_label"] = labels.mask(labels.duplicated(False), labels + " · " + occurrence.astype(str))
+    title = f"{short_label}综合收益额(亿)"
+    tooltips = [
+        alt.Tooltip("asset_name:N", title="资产名称"),
+        alt.Tooltip("asset_class:N", title="投资品种"),
+        alt.Tooltip("account_bucket:N", title="账户"),
+        alt.Tooltip("_value:Q", title=title, format="+,.5f"),
+        alt.Tooltip(f"{return_metric}:Q", title=f"{short_label}综合收益率", format=".4%"),
+        alt.Tooltip("full_market_value:Q", title="当前市值(亿)", format=",.5f"),
+    ]
+    if "asset_code" in chart_data:
+        tooltips.insert(1, alt.Tooltip("asset_code:N", title="资产代码"))
+    _render_manager_tracks(chart_data, "_asset_label", title, ",.2f", tooltips, compact=True)
 
 
 def manager_attribution_entity_labels(summary: pd.DataFrame) -> dict[str, str]:
@@ -4407,6 +3023,7 @@ def render_manager_attribution_timeseries_chart(
                 y=entity_data[metric],
                 mode="lines+markers",
                 name=trace_label,
+                legendgroup=str(entity_id),
                 connectgaps=False,
                 line={
                     "color": color,
@@ -4440,6 +3057,7 @@ def render_manager_attribution_timeseries_chart(
                 y=[hover_anchor] * len(hover_rows),
                 mode="markers",
                 name=label,
+                legendgroup=str(entity_id),
                 showlegend=False,
                 marker={"size": 16, "color": "rgba(0,0,0,0)"},
                 customdata=hover_rows[
@@ -4459,15 +3077,15 @@ def render_manager_attribution_timeseries_chart(
     figure.update_layout(
         height=430,
         margin={"t": 66, "r": 22, "b": 62, "l": 70},
-        paper_bgcolor="rgba(0,0,0,0)",
-        plot_bgcolor="rgba(0,0,0,0)",
-        font={"family": "Microsoft YaHei, Arial, sans-serif", "color": "#4B5563"},
+        paper_bgcolor="#FAFCFF",
+        plot_bgcolor="#FAFCFF",
+        font={"family": "Microsoft YaHei, Arial, sans-serif", "color": "#152F50"},
         hovermode="x unified",
         hoverdistance=-1,
         hoverlabel={
-            "bgcolor": "#FFFBF3",
-            "bordercolor": "#C7B27A",
-            "font": {"color": "#0D1B2A", "size": 13},
+            "bgcolor": "#FAFCFF",
+            "bordercolor": "#E1E9F2",
+            "font": {"color": "#152F50", "size": 13},
             "namelength": -1,
         },
         legend={
@@ -4488,21 +3106,21 @@ def render_manager_attribution_timeseries_chart(
             "showspikes": True,
             "spikemode": "across",
             "spikesnap": "cursor",
-            "spikecolor": "#94A3B8",
+            "spikecolor": "#BF8429",
             "spikethickness": 1,
         },
         yaxis={
             "title": value_title,
             "tickformat": axis_format,
             "rangemode": "normal" if metric.startswith("comprehensive_return") else "tozero",
-            "gridcolor": "#E3E8ED",
+            "gridcolor": "#E1E9F2",
             "zerolinecolor": "#94A3B8",
             "zerolinewidth": 1,
         },
     )
     st.plotly_chart(
         figure,
-        width="stretch",
+        width="stretch", theme=None,
         config={"displayModeBar": False, "scrollZoom": False},
         key=chart_key,
     )
@@ -4517,6 +3135,8 @@ def render_manager_holding_treemap(
     *,
     aligned: bool = True,
 ) -> None:
+    from manager_position_views import show_manager_chart_values
+
     st.markdown("#### 持仓规模结构")
     if holdings.empty:
         st.info("当前主体暂无正市值持仓可供展示，完整记录仍保留在下方资产明细中。")
@@ -4531,15 +3151,8 @@ def render_manager_holding_treemap(
         st.caption("正市值占比 · 基准与月初不一致，省略加减仓箭头。")
 
     palette = [
-        "#1B3A5C",
-        "#2F7A6B",
-        "#B07A27",
-        "#6B5791",
-        "#3F70A3",
-        "#8C3A3A",
-        "#397A87",
-        "#755744",
-        "#536574",
+        "#3869CF", "#007B75", "#98671C", "#67539A", "#1B6F93",
+        "#834966", "#355579", "#596D2D", "#152F50",
     ]
     class_order = holdings.groupby("asset_class", dropna=False)["full_market_value"].sum().sort_values(ascending=False).index.tolist()
     color_map = {asset_class: palette[index % len(palette)] for index, asset_class in enumerate(class_order)}
@@ -4587,6 +3200,7 @@ def render_manager_holding_treemap(
     values: list[float] = []
     colors: list[str] = []
     hover_data: list[list[str]] = []
+    class_totals = class_summary.set_index("asset_class")["full_market_value"].to_dict()
 
     def add_node(
         *,
@@ -4640,6 +3254,10 @@ def render_manager_holding_treemap(
                 prior_snapshot_date or "—",
                 amount(prior_market_value) if prior_available else "—",
                 change_description,
+                f"{market_value_share:.4%}",
+                f"{market_value / class_totals[asset_class]:.4%}" if parent else "—",
+                f"{period_income:+,.5f} 亿" if pd.notna(period_income) else "—",
+                f"{period_return:.4%}" if pd.notna(period_return) else "—",
             ]
         )
 
@@ -4688,15 +3306,19 @@ def render_manager_holding_treemap(
             values=values,
             branchvalues="total",
             customdata=hover_data,
-            marker={"colors": colors, "line": {"color": "#FFFBF3", "width": 2}},
+            marker={
+                "colors": colors, "line": {"color": "#FAFCFF", "width": 1.5},
+                "cornerradius": 5, "depthfade": False,
+            },
             texttemplate="<b>%{label}</b><br>%{customdata[2]} %{customdata[6]}",
             hovertemplate=(
                 "<b>%{label}</b><br>"
                 "投资品种：%{customdata[0]}<br>"
-                "当前市值：%{customdata[1]}<br>"
-                "正市值持仓占比：%{customdata[2]}<br>"
-                f"{period_label} 综合收益：%{{customdata[3]}}<br>"
-                f"{period_label} 综合收益率：%{{customdata[4]}}<br>"
+                "当前市值：%{value:,.5f} 亿<br>"
+                "正市值持仓占比：%{customdata[10]}<br>"
+                "品种内占比：%{customdata[11]}<br>"
+                f"{period_label} 综合收益：%{{customdata[12]}}<br>"
+                f"{period_label} 综合收益率：%{{customdata[13]}}<br>"
                 "比较基准：%{customdata[7]}<br>"
                 "基准市值：%{customdata[8]}<br>"
                 "%{customdata[9]}<br>"
@@ -4704,22 +3326,34 @@ def render_manager_holding_treemap(
                 "<extra></extra>"
             ),
             tiling={"packing": "squarify", "pad": 2},
-            pathbar={"visible": False},
+            pathbar={"visible": True, "thickness": 22, "textfont": {"color": "#152F50", "size": 12}},
         )
     )
     figure.update_layout(
         height=388,
         margin={"t": 8, "r": 8, "b": 8, "l": 8},
-        paper_bgcolor="rgba(0,0,0,0)",
+        paper_bgcolor="#FAFCFF",
+        hoverlabel={"bgcolor": "#FAFCFF", "bordercolor": "#E1E9F2", "font": {"color": "#152F50", "size": 13}},
         font={"family": "Microsoft YaHei, Arial, sans-serif", "color": "#FFFFFF", "size": 13},
         uniformtext={"minsize": 10, "mode": "hide"},
     )
     st.plotly_chart(
         figure,
-        width="stretch",
+        width="stretch", theme=None,
         config={"displayModeBar": False, "scrollZoom": False},
         key=chart_key,
     )
+
+    show_manager_chart_values(pd.DataFrame({
+        "品种 / 持仓": labels,
+        "市值(亿)": [f"{value:,.5f}" for value in values],
+        "正市值占比": [row[10] for row in hover_data],
+        "品种内占比": [row[11] for row in hover_data],
+        f"{period_label}综合收益": [row[12] for row in hover_data],
+        f"{period_label}综合收益率": [row[13] for row in hover_data],
+        "变化": [row[9] for row in hover_data],
+        "范围": [row[5] for row in hover_data],
+    }), "查看持仓占比明细")
 
     if not asset_detail.empty:
         market_values = pd.to_numeric(asset_detail["full_market_value"], errors="coerce").fillna(0.0)
@@ -5070,7 +3704,7 @@ def render_manager_attribution_dashboard(
 
 def render_asset_overview(asset_class_summary, current_month, prior_month, comparison_mode):
     if comparison_mode == SNAPSHOT_COMPARISON_MODE and prior_month != last_month_end(current_month):
-        st.info("市值比较与收益累计的期间不同。右图是市值差额扣除本月累计收益，仅供对账，不能据此判断区间净买卖。")
+        st.info("市值比较与收益累计的期间不同。市值差额扣除本月累计收益仅供对账，不能据此判断区间净买卖。")
     if comparison_mode == YEAR_TO_DATE_MODE:
         scale_income_label = "年初以来综合收益"
         scale_baseline_label = "年初市值"
@@ -5081,49 +3715,13 @@ def render_asset_overview(asset_class_summary, current_month, prior_month, compa
         scale_income_label = "本月综合收益"
         scale_baseline_label = "上月市值"
     show_block_note(
-        f"本表不分账户，直接按投资品种汇总；股权/不动产相关品种用资产主题标明并强制纳入图表；右侧净规模变化 = 时点市值 - {scale_baseline_label} - {scale_income_label}。只有期间一致时才可近似观察资金进出。"
+        f"按投资品种汇总全部账户。横轴取时点市值减{scale_baseline_label}，再扣除{scale_income_label}。"
+        "只有期间一致时才可近似观察资金进出。融资科目以灰色显示。"
     )
     asset_class_display = asset_class_summary.sort_values("comprehensive_income_mtd_current", ascending=False)
-    asset_income_metric, asset_income_title, asset_income_value_title = income_chart_config(
-        comparison_mode,
-        "投资品种",
-        " Top/Bottom",
+    explorer.asset_chart(
+        asset_class_display, comparison=comparison_mode == SNAPSHOT_COMPARISON_MODE, funding=FUNDING_ASSET_CLASSES,
     )
-    asset_scale_metric = "net_full_market_value_delta"
-    asset_chart_labels = include_focus_asset_labels(
-        asset_class_summary,
-        shared_top_bottom_labels(
-            asset_class_summary,
-            asset_income_metric,
-            asset_scale_metric,
-            "asset_class_display",
-        ),
-    )
-    asset_chart_cols = st.columns(2)
-    with asset_chart_cols[0]:
-        render_bar_chart(
-            asset_class_summary,
-            asset_income_metric,
-            "asset_class_display",
-            asset_income_title,
-            asset_income_value_title,
-            comparison_mode=comparison_mode,
-            empty_message="当前投资品种暂无可展示的收益贡献。",
-            label_order=asset_chart_labels,
-            show_value_labels=True,
-        )
-    with asset_chart_cols[1]:
-        render_bar_chart(
-            asset_class_summary,
-            asset_scale_metric,
-            "asset_class_display",
-            "市值变化扣本月收益" if comparison_mode == SNAPSHOT_COMPARISON_MODE else "投资品种净规模变化 Top/Bottom",
-            display_names_for_mode(comparison_mode)[asset_scale_metric],
-            comparison_mode=comparison_mode,
-            empty_message="当前投资品种暂无可展示的规模变化。",
-            label_order=asset_chart_labels,
-            show_value_labels=True,
-        )
     st.dataframe(
         format_table(
             asset_class_display[
@@ -5184,48 +3782,18 @@ def render_account_page(account_summary, comparison_mode):
     period_label = "年初以来" if comparison_mode == YEAR_TO_DATE_MODE else "本月以来"
     capital_label = f"{period_label}平均资金占用"
     show_block_note(
-        f"本表用于回答哪个账户收益效率更高；左图展示综合收益率，右图展示财务收益率；tooltip 保留收益额、规模变化和资金占用；收益率 = {period_label}收益 / {capital_label}。"
+        f"横轴为综合收益率，纵轴为财务收益率，均按{period_label}收益除以{capital_label}计算，未年化。"
+        "虚线为公司整体成本参考，比较时需注意期间差异。"
     )
     account_display = account_summary.sort_values("full_market_value_delta", ascending=False)
-    account_chart_labels = ordered_account_labels(account_summary["account_bucket"].tolist(), include_remaining=False)
-
-    account_chart_cols = st.columns(2)
-    with account_chart_cols[0]:
-        render_bar_chart(
-            account_summary,
-            "comprehensive_return_mtd",
-            "account_bucket",
-            "账户综合收益率",
-            display_names_for_mode(comparison_mode)["comprehensive_return_mtd"],
-            limit=12,
-            selection="abs",
-            comparison_mode=comparison_mode,
-            empty_message="当前账户暂无可展示的综合收益率。",
-            label_order=account_chart_labels,
-            threshold_lines=[
-                {"label": "资金成本率 3.41%", "value": FUNDING_COST_RATE, "color": "#C9A84C"},
-            ],
-            threshold_color_value=FUNDING_COST_RATE,
-            show_value_labels=True,
-        )
-    with account_chart_cols[1]:
-        render_bar_chart(
-            account_summary,
-            "finance_return_mtd",
-            "account_bucket",
-            "账户财务收益率",
-            display_names_for_mode(comparison_mode)["finance_return_mtd"],
-            limit=12,
-            selection="abs",
-            comparison_mode=comparison_mode,
-            empty_message="当前账户暂无可展示的财务收益率。",
-            label_order=account_chart_labels,
-            threshold_lines=[
-                {"label": "有效成本率 3.26%", "value": EFFECTIVE_COST_RATE, "color": "#2F6B4F"},
-            ],
-            threshold_color_value=EFFECTIVE_COST_RATE,
-            show_value_labels=True,
-        )
+    explorer.account_chart(
+        account_summary,
+        ordered_account_labels(account_summary["account_bucket"]),
+        refs={
+            explorer.RET: {"label": "资金成本率", "value": FUNDING_COST_RATE},
+            explorer.FIN: {"label": "有效成本率", "value": EFFECTIVE_COST_RATE},
+        },
+    )
     st.caption(
         "比较说明：以下三项为公司整体成本率，并非按账户拆分后的成本率。"
         "综合收益率 vs 资金成本率 3.41% 看监管 ALM 缺口；"
@@ -5269,7 +3837,7 @@ def render_duration_page(data, current_month, comparison_mode):
         ordered=True,
     )
     duration_display = duration_display.sort_values("_account_order")
-    render_duration_chart(duration_summary, comparison_mode)
+    explorer.duration_chart(duration_summary, duration_order)
     if not duration_display.empty:
         st.dataframe(
             format_table(
@@ -5299,6 +3867,7 @@ def render_mandate_page(data, current_month, prior_month, comparison_mode):
         comparison_mode,
     )
     mandate_display = mandate_summary.sort_values("full_market_value_delta", ascending=False)
+    explorer.performance_chart(mandate_display, "mandate")
     st.dataframe(
         format_table(
             mandate_display[
@@ -5396,7 +3965,7 @@ def main() -> None:
     # Both the manager overview and detail use the current/baseline pair.
     # Only opening peer trends requires historical attribution.
     if page == "charts-overview":
-        render_monthly_trends(raw, comparison_mode)
+        render_monthly_trends(raw, comparison_mode, current_month)
     elif page == "manager-attribution":
         pair = tuple(sorted({current_month, prior_month} - {""}))
         data = cached_window(source_key, pair, "attribution", raw)

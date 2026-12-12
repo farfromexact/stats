@@ -1,15 +1,14 @@
 """Streamlit view for company stock industry concentration."""
-import plotly.graph_objects as go
 import streamlit as st
 
 from company_stock_holdings import UNMAPPED_INDUSTRY
+from review_matrix import render_industry_matrix
 from stock_industry_concentration import (
-    BOOKS, SCOPES, concentration_rows, concentration_distribution, industry_stock_details,
+    SCOPES, concentration_rows, concentration_distribution, industry_stock_details,
 )
 
-COLORS = dict(zip(BOOKS, ["#1c3e60", "#ae7e27", "#2d7e70", "#8c8894"]))
 
-
+@st.fragment
 def render_stock_industry_concentration(data, snapshot_date):
     st.caption(
         "仅纳入已识别委内/委外的正市值直接股票，沿用持仓排名的去重与 OCI 规则；不含基金穿透及长股投股票。"
@@ -33,45 +32,15 @@ def render_stock_industry_concentration(data, snapshot_date):
     unit = st.radio("主图显示", ["行业占所选股票市值比例", "行业市值（亿）"], horizontal=True, key="industry-concentration-unit")
     ratio = unit.startswith("行业占")
     order = totals.index.tolist()
-    fig = go.Figure()
-    present_books = [book for book in BOOKS if book in dist.portfolio.unique()]
-    for book in present_books:
-        part = dist.loc[dist.portfolio.eq(book)].set_index("industry").reindex(order).fillna(0)
-        fig.add_trace(go.Bar(
-            name=book, y=order, x=part.selected_share if ratio else part.market_value,
-            orientation="h", marker_color=COLORS[book],
-            customdata=part[["market_value", "selected_share", "company_share", "portfolio_share"]].to_numpy(),
-            hovertemplate="%{y}<br>市值 %{customdata[0]:.2f} 亿<br>占所选范围 %{customdata[1]:.2%}<br>占公司股票 %{customdata[2]:.2%}<br>占本组合 %{customdata[3]:.2%}<extra>%{fullData.name}</extra>",
-        ))
-    fig.update_layout(barmode="stack", height=max(430, 25 * len(order)), margin=dict(l=5, r=15, t=35, b=10), legend=dict(orientation="h", y=1.1), clickmode="event+select")
-    fig.update_yaxes(autorange="reversed", categoryorder="array", categoryarray=order)
-    fig.update_xaxes(tickformat=".0%" if ratio else ".1f", title=unit)
-    chart_cols = st.columns([1.3, 1])
-    chart_cols[0].markdown("#### 行业集中度来源")
-    event = chart_cols[0].plotly_chart(fig, width="stretch", key="industry-concentration-bar", on_select="rerun", selection_mode="points")
+    detail_key = "industry-concentration-detail"
+    if st.session_state.get(detail_key) not in order:
+        st.session_state[detail_key] = order[0]
+    render_industry_matrix(dist, st.session_state[detail_key], ratio, detail_key)
 
-    chart_cols[1].markdown("#### 各组合内部行业占比")
-    pivot = dist.pivot(index="industry", columns="portfolio", values="portfolio_share").reindex(index=order, columns=present_books).fillna(0)
-    heat = go.Figure(go.Heatmap(
-        z=pivot.to_numpy(), x=present_books, y=order, colorscale="Blues", zmin=0,
-        text=pivot.map(lambda value: f"{value:.1%}").to_numpy(), texttemplate="%{text}",
-        hovertemplate="%{y}<br>%{x}<br>占该组合股票市值 %{z:.2%}<extra></extra>",
-        colorbar=dict(tickformat=".0%"),
-    ))
-    heat.update_layout(height=max(430, len(order) * 25), margin=dict(l=5, r=10, t=70, b=10))
-    heat.update_yaxes(autorange="reversed")
-    chart_cols[1].plotly_chart(heat, width="stretch", key="industry-concentration-heatmap")
-    st.caption("每列以该组合股票市值为分母，合计 100%；没有持仓的组合不显示。")
-
-    points = event.selection.points if event else []
-    clicked = points[-1].get("y") if points else None
-    selection_token = (snapshot_date, scope, clicked)
-    if clicked in order and st.session_state.get("industry-concentration-last-click") != selection_token:
-        st.session_state["industry-concentration-detail"] = clicked
-    st.session_state["industry-concentration-last-click"] = selection_token
-    if st.session_state.get("industry-concentration-detail") not in order:
-        st.session_state["industry-concentration-detail"] = order[0]
-    industry = st.selectbox("选择行业查看股票（也可点击上方柱图）", order, key="industry-concentration-detail")
+    industry = st.selectbox("选择行业查看股票（也可点击上方条形或色块）", order, key=detail_key)
+    st.caption(
+        f"{industry} · {scope} · 市值 {totals[industry]:,.2f} 亿元 · 占所选范围 {totals[industry] / total:.2%}"
+    )
     detail = industry_stock_details(rows, industry, scope).rename(columns={
         "_industry_code": "股票代码", "portfolio": "组合", "asset_name": "股票名称",
         "market_value": "市值（亿）", "industry_share": "占所选行业", "selected_share": "占所选股票范围",
