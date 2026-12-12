@@ -66,7 +66,10 @@ class NavigationTest(unittest.TestCase):
         keys = {b.key for b in self.at.sidebar.button}
         self.assertTrue({f"nav-{name}" for name in PAGES}.issubset(keys))
         self.assertFalse(self.at.dataframe)
-        self.assertIn("9.00 亿", self.markup())
+        self.assertIn("全组合收益", self.markup())
+        self.assertIn(">9.00<", self.markup())
+        self.assertIn(">2.00<", self.markup())
+        self.assertEqual(self.markup().count('class="desk-rank"'), 3)
         self.assertNotIn("项质量提示", self.markup())
 
     def test_local_account_detail_does_not_filter_home_or_change_the_period(self):
@@ -83,9 +86,11 @@ class NavigationTest(unittest.TestCase):
         at.button(key="home-link").click().run()
         self.assertFalse(at.exception)
         self.assertIn("全组合", self.markup())
-        self.assertNotIn("自有", self.markup())
-        self.assertIn("+14.00 亿", self.markup())
-        self.assertIn("2.00 亿", self.markup())
+        self.assertIsNone(at.selectbox(key="home_account").value)
+        self.assertIn("自有", self.markup())
+        self.assertIn("传统", self.markup())
+        self.assertIn(">+14.00<", self.markup())
+        self.assertIn(">2.00<", self.markup())
         self.assertEqual(at.selectbox(key="分析视角").value, "时点对比")
         self.source.assert_called_once()
         pd.testing.assert_frame_equal(self.raw, sample_portfolio())
@@ -120,7 +125,7 @@ class NavigationTest(unittest.TestCase):
         at = self.at
         at.selectbox(key="home_manager").set_value("甲（科技） · 委内 · 固收").run()
         at.button(key="terms-link").click().run()
-        at.button(key="guide-link").click().run()
+        at.button(key="nav-guide").click().run()
         at.button(key="return-link").click().run()
         self.assertFalse(at.exception)
         self.assertIn("主体详情｜甲（科技）", self.markup())
@@ -134,7 +139,7 @@ class NavigationTest(unittest.TestCase):
 
     def test_guided_monthly_review_and_period_specific_scopes(self):
         self.login()
-        self.at.button(key="guide-link").click().run()
+        self.at.button(key="nav-guide").click().run()
         next(b for b in self.at.main.button if "看总体表现" in b.label).click().run()
         self.assertFalse(self.at.exception)
         self.assertEqual(self.at.selectbox(key="分析视角").value, "单月复盘")

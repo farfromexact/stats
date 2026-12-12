@@ -36,13 +36,13 @@ GROUPS = {
         "quality-checks": "数据核对",
         "income-difference": "财务与综合收益差异",
         "glossary": "指标词典",
-        "guide": "第一次使用？",
+        "guide": "使用说明",
     },
 }
 PAGES = {page: name for group in GROUPS.values() for page, name in group.items()}
 HELP_PAGES = {"guide", "glossary"}
 RELATED = {
-    "overview": ("charts-overview", "income-difference", "quality-checks"),
+    "overview": ("charts-overview", "return-plan", "company-stock-holdings", "strategy-book-overview", "quality-checks"),
     "charts-overview": ("asset-class-overview", "return-plan"),
     "return-plan": ("asset-class-overview", "charts-overview"),
     "asset-class-overview": ("return-plan", "account-class-breakdown", "manager-attribution"),
@@ -113,9 +113,8 @@ def render_related(page: str) -> None:
     destinations = RELATED.get(page, ())
     if not destinations:
         return
-    st.divider()
     with st.container(horizontal=True, horizontal_alignment="left", vertical_alignment="center"):
-        st.caption("接着看", width="content")
+        st.caption("相关分析", width="content")
         for target in destinations:
             st.button(PAGES[target], key=f"next-{target}", on_click=go_to, args=(target,))
 

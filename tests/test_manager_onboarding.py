@@ -66,6 +66,11 @@ class ManagerOnboardingTest(unittest.TestCase):
                 self.assertFalse(page.exception)
                 self.assertFalse(page.session_state["focus_at_page_entry"])
                 peers.assert_not_called()
+                grid = page.dataframe[0].value
+                self.assertIn("市值变化扣本月收益(亿)", grid)
+                self.assertEqual(grid["MTD综合收益(亿)"].tolist(), [1.0, 1.0])
+                self.assertEqual(grid["MTD收益率"].tolist(), [0.1, 0.1])
+                self.assertEqual(grid["较对比时点变化(亿)"].tolist(), [2.0, 2.0])
                 page.toggle(key="show-peer-history").set_value(True).run()
                 peers.assert_called_once()
                 detail.assert_not_called()
@@ -85,6 +90,50 @@ class ManagerOnboardingTest(unittest.TestCase):
             self.assertIsNone(page.selectbox[0].value)
             self.assertTrue(any("未找到" in x.value for x in page.info))
             self.assertFalse(any("主体详情" in x.value for x in page.markdown))
+
+    def test_manager_grid_matches_selection_after_metric_sort_and_preserves_prior_only_rows(self):
+        rows = sample_rows()
+        current, prior = "2026-12-10", "2026-12-03"
+        summary = app.manager_attribution_summary(rows, current, "固收")
+        changes = app.manager_attribution_change_summary(rows, current, prior, "固收")
+        summary.loc[summary.attribution_entity_name == "甲", "comprehensive_return_ytd"] = 0.31
+        previous = changes.iloc[[0]].assign(
+            attribution_entity_id="委内::上期", attribution_entity_name="上期", current_full_market_value=0.0,
+            full_market_value_delta=-10.0, estimated_flow=-10.0,
+        )
+        state = {"grid": {"selection": {"rows": [0]}}}
+        with (
+            patch("app.st.session_state", state),
+            patch("app.st.markdown"),
+            patch("app.st.caption"),
+            patch("app.st.dataframe") as table,
+        ):
+            app.render_manager_comparison_table(
+                pd.concat([changes, previous]), current, prior, "grid",
+                summary=summary, comparison_mode=app.YEAR_TO_DATE_MODE, view_choice="综合收益率",
+            )
+            display = table.call_args.args[0].data
+            self.assertEqual(display["投资经理/受托机构"].tolist(), ["甲", "乙", "上期"])
+            self.assertEqual(display["YTD综合收益(亿)"].iloc[0], 2.0)
+            self.assertEqual(display["YTD收益率"].iloc[0], 0.31)
+            self.assertTrue(pd.isna(display["YTD收益率"].iloc[-1]))
+            self.assertTrue(pd.isna(display["YTD综合收益(亿)"].iloc[-1]))
+            self.assertIn("仅基准日", display["委内/委外"].iloc[-1])
+            table.call_args.kwargs["on_select"]()
+            self.assertTrue(state["review_focus"])
+            self.assertEqual(state["review_entity"], "委内::甲")
+
+    def test_grid_keeps_returns_when_month_end_is_missing(self):
+        summary = app.manager_attribution_summary(sample_rows(), "2026-12-10", "固收")
+        with patch("app.st.markdown"), patch("app.st.caption"), patch("app.st.dataframe") as table:
+            app.render_manager_comparison_table(
+                pd.DataFrame(), "2026-12-10", "", "grid", summary=summary,
+                comparison_mode=app.YEAR_TO_DATE_MODE,
+            )
+        display = table.call_args.args[0].data
+        self.assertEqual(len(display), 2)
+        self.assertIn("YTD收益率", display)
+        self.assertNotIn("较上月末变化(亿)", display)
 
     def test_interim_baseline_keeps_reconciliation_but_omits_trading_badges(self):
         rows = sample_rows()

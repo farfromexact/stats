@@ -23,6 +23,7 @@ import strategy_books as strategy_books_module
 from manager_position_views import render_position_peer_comparison
 from outsourced_funding import FUNDING_NOTE, adjust_outsourced_funding_capital, funding_capital_audit
 from config import DATA_DIR
+from review_desk import INCOME_FAMILIES, RANK_MODES, group_rows, pair_html, portfolio_html, ranking_html
 from review_guide import READING_TIPS, render_glossary, render_guide
 from review_navigation import (
     HELP_PAGES, MONTH_REVIEW_MODE, PAGES, SNAPSHOT_COMPARISON_MODE, YEAR_TO_DATE_MODE,
@@ -320,20 +321,20 @@ def apply_columbia_theme() -> None:
         .filter-pills {
             display: flex;
             flex-wrap: wrap;
-            gap: 0.5rem;
-            margin: 0.55rem 0 1rem 0;
+            gap: 0.3rem;
+            margin: 0;
         }
 
         .filter-pill {
             display: inline-flex;
             align-items: center;
             gap: 0.35rem;
-            padding: 0.34rem 0.62rem;
+            padding: 0.18rem 0.4rem;
             background: rgba(255, 255, 255, 0.72);
             border: 1px solid var(--columbia-border);
             border-radius: 5px;
             color: var(--columbia-ink);
-            font-size: 0.86rem;
+            font-size: 0.8rem;
             line-height: 1.25;
         }
 
@@ -347,22 +348,25 @@ def apply_columbia_theme() -> None:
 
         .kpi-grid {
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(176px, 1fr));
-            gap: 0.85rem;
-            margin: 0.65rem 0 0.85rem 0;
+            grid-template-columns: repeat(auto-fit, minmax(148px, 1fr));
+            gap: 0.4rem;
+            margin: 0;
+            font-variant-numeric: tabular-nums;
         }
 
         .kpi-grid.kpi-grid-attribution {
-            grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+            grid-template-columns: repeat(6, minmax(0,1fr));
+        }
+        @media(max-width: 1160px) {
+            .kpi-grid.kpi-grid-attribution { grid-template-columns: repeat(3,minmax(0,1fr)); }
         }
 
         .kpi-card {
-            min-height: 96px;
             background: rgba(255, 255, 255, 0.8);
             border: 1px solid var(--columbia-border);
             border-left: 4px solid var(--columbia-brass);
             border-radius: 6px;
-            padding: 0.82rem 0.95rem;
+            padding: 0.45rem 0.6rem;
             box-shadow: 0 2px 10px rgba(27, 58, 92, 0.05);
             transition: border-color 0.15s ease, box-shadow 0.15s ease;
         }
@@ -403,12 +407,12 @@ def apply_columbia_theme() -> None:
             font-family: inherit;
             letter-spacing: 0;
             line-height: 1.3;
-            margin-bottom: 0.45rem;
+            margin-bottom: 0.2rem;
         }
 
         .kpi-value {
             color: var(--columbia-ink);
-            font-size: 1.58rem;
+            font-size: clamp(1.04rem, 1.42vw, 1.36rem);
             font-weight: 700;
             font-family: inherit;
             line-height: 1.16;
@@ -417,12 +421,12 @@ def apply_columbia_theme() -> None:
 
         .kpi-delta {
             display: inline-block;
-            margin-top: 0.45rem;
+            margin-top: 0.2rem;
             color: #465b71;
             background: #eef2f5;
             border-radius: 999px;
-            padding: 0.12rem 0.48rem;
-            font-size: 0.82rem;
+            padding: 0.08rem 0.36rem;
+            font-size: 0.76rem;
             font-weight: 700;
         }
 
@@ -492,16 +496,28 @@ def apply_columbia_theme() -> None:
             border-radius: 0;
         }
 
-        /* The first screen is a reading surface. The directory stays compact. */
-        [data-testid="stMainBlockContainer"] { padding-top: 3.9rem; padding-bottom: 3rem; }
+        /* Keep the review and its date controls in view on laptop screens. */
+        [data-testid="stMainBlockContainer"] { padding: 3.65rem 1.35rem 2rem; }
+        [data-testid="stMainBlockContainer"] [data-testid="stVerticalBlock"] { gap: .5rem; }
+        /* Streamlit subtracts a paragraph margin even on custom HTML without paragraphs. */
+        [data-testid="stMarkdownContainer"]:has(> :is(.desk,.review-header,.filter-pills,.sidebar-nav-title,.kpi-grid,.attribution-coverage)) {
+            margin-bottom: 0;
+        }
+        [data-testid="stMainBlockContainer"] [data-testid="stMarkdownContainer"] h4 {
+            font-size: 1.05rem; padding-top: .35rem; line-height: 1.35;
+        }
+        [data-testid="stMainBlockContainer"] [data-testid="stHeading"] h3 { padding: .3rem 0; font-size: 1.06rem; }
+        [data-testid="stMainBlockContainer"] [data-testid="stExpander"] summary { min-height: 1.85rem; padding: .22rem .55rem; }
+        .st-key-review-settings [data-testid="stVerticalBlock"] { gap: .12rem; }
+        .st-key-review-settings [data-baseweb="select"] > div { min-height: 2rem; }
         section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] {
             padding: 0 .45rem 1.5rem;
         }
         .st-key-review-directory [data-testid="stButton"] button {
             justify-content: flex-start;
             border: 1px solid transparent;
-            padding: .23rem .7rem;
-            min-height: 2rem;
+            padding: .06rem .6rem;
+            min-height: 1.55rem;
             background: transparent;
             box-shadow: none;
         }
@@ -512,11 +528,14 @@ def apply_columbia_theme() -> None:
             background: #315071;
             border-left: 3px solid var(--columbia-brass);
         }
-        .st-key-review-directory button p { font-size: .89rem; }
+        .st-key-review-directory button p { font-size: .85rem; line-height:1.3; }
         .st-key-review-directory button [data-testid="stMarkdownContainer"] {
             width: 100%; text-align: left;
         }
         .st-key-review-directory button p { text-align: left; }
+        section[data-testid="stSidebar"] .st-key-review-directory .stButton > button {
+            display: flex; justify-content: flex-start; padding-left: .6rem;
+        }
         .st-key-related .stButton button,
         .st-key-review-header .stButton button {
             border: 1px solid var(--columbia-border);
@@ -524,31 +543,31 @@ def apply_columbia_theme() -> None:
             background: #fff;
             box-shadow: 0 2px 5px rgba(27,58,92,.035);
         }
-        .st-key-home-tasks button { min-height: 3.05rem; }
+        .st-key-review-header button, .st-key-related button { min-height:1.85rem; padding:.15rem .55rem; }
         .st-key-related .stButton button:hover, .st-key-review-header .stButton button:hover {
             color: var(--columbia-navy);
             background: #fff9ea;
             border-color: var(--columbia-brass);
         }
-        .st-key-home-tasks button p, .st-key-review-header button p { font-weight: 600; }
-        .st-key-home-tasks [data-baseweb="select"] > div {
+        .st-key-desk-header [data-baseweb="select"] > div {
             background: #fff;
             border-color: var(--columbia-border);
         }
         .review-header {
             color: var(--columbia-navy);
             border-left: 3px solid var(--columbia-brass);
-            padding: .1rem 0 .1rem .8rem;
+            padding: .08rem 0 .08rem .6rem;
+            display: flex; gap: .4rem .7rem; align-items: center; flex-wrap: wrap;
         }
-        .review-header strong { display: block; font-size: 1.56rem; line-height: 1.35; }
-        .review-header small {
-            font-size: .71rem; color: #876a28; font-weight: 600; letter-spacing: .12em;
+        .review-header strong { font-size: 1.22rem; line-height: 1.35; }
+        .review-header span {
+            font-size: .82rem; font-weight: 600; padding: .15rem .35rem; border-radius: 3px;
+            background: #e4edf3; color: var(--columbia-navy);
         }
-        .filter-pill.interim { background: #fff2d3; border-color: #ebd395; color: #765214; }
-        .review-tip { color: #455568; font-size: .94rem; margin: .12rem 0; }
+        .filter-pill.interim, .review-header .interim { background: #fff2d3; border-color: #ebd395; color: #765214; }
         @media(max-width: 680px) {
-            .review-header strong { font-size: 1.35rem; }
-            .kpi-grid { grid-template-columns: repeat(auto-fit,minmax(136px,1fr)); }
+            [data-testid="stMainBlockContainer"] { padding-inline:.75rem; }
+            .kpi-grid, .kpi-grid.kpi-grid-attribution { grid-template-columns: repeat(auto-fit,minmax(136px,1fr)); }
             .filter-pills { gap: .25rem; }
             .filter-pill { font-size: .8rem; }
         }
@@ -581,7 +600,7 @@ def apply_columbia_theme() -> None:
         }
 
         .sidebar-nav-title {
-            margin: 1rem 0 0.45rem 0;
+            margin: .35rem 0 .04rem .45rem;
             color: var(--columbia-brass-soft) !important;
             font-family: inherit;
             font-weight: 600;
@@ -1165,19 +1184,16 @@ def render_filter_pills(
 def render_page_header(page: str) -> None:
     with st.container(key="review-header", horizontal=True, vertical_alignment="center"):
         with st.container():
-            title = "组合管理账户复盘" if page == "overview" else PAGES[page]
             st.markdown(
-                '<div class="review-header"><small>COLUMBIA &nbsp; / &nbsp; PORTFOLIO REVIEW</small>'
-                f'<strong>{html_text(title)}</strong></div>', unsafe_allow_html=True,
+                f'<div class="review-header"><strong>{html_text(PAGES[page])}</strong></div>', unsafe_allow_html=True,
             )
         if page in HELP_PAGES and st.session_state.get("review_return_page", "overview") != "overview":
             st.button("返回分析", icon=":material/arrow_back:", key="return-link", on_click=return_from_help)
-        if page != "overview":
-            st.button("回首页", icon=":material/home:", key="home-link", on_click=go_to, args=("overview",))
-        if page != "guide":
-            st.button("第一次使用？", key="guide-link", on_click=go_to, args=("guide",))
-        if page != "glossary":
-            st.button("指标词典", key="terms-link", on_click=go_to, args=("glossary",))
+        if page in READING_TIPS:
+            with st.popover("说明", icon=":material/info:"):
+                st.write(READING_TIPS[page])
+                st.button("指标词典", key="terms-link", on_click=go_to, args=("glossary",))
+        st.button("回首页", icon=":material/home:", key="home-link", on_click=go_to, args=("overview",))
 
 
 def short_date_label(day: str, status: str) -> str:
@@ -1190,9 +1206,9 @@ def render_settings(catalog: pd.DataFrame, page: str) -> tuple:
     state = st.session_state
     if state.get("review_date") not in snapshots:
         state["review_date"] = snapshots[-1]
-    st.subheader("复盘设置")
+    st.markdown('<div class="sidebar-nav-title">复盘时点与口径</div>', unsafe_allow_html=True)
     current = st.selectbox(
-        "数据时点", snapshots, key="review_date",
+        "数据时点", snapshots, key="review_date", label_visibility="collapsed",
         format_func=lambda day: short_date_label(day, statuses[day]),
         help="临时版只反映截至所选日的情况，月末数据可能调整。",
     )
@@ -1205,7 +1221,7 @@ def render_settings(catalog: pd.DataFrame, page: str) -> tuple:
         st.stop()
     if state.get("分析视角") not in modes:
         state["分析视角"] = modes[0]
-    mode = st.selectbox("分析视角", modes, key="分析视角")
+    mode = st.selectbox("分析视角", modes, key="分析视角", label_visibility="collapsed")
     prior_candidates = previous_official_snapshots(catalog, current)
     prior = prior_candidates[-1] if prior_candidates else ""
     year_open = year_open_baseline_snapshot(catalog, current)
@@ -1218,11 +1234,6 @@ def render_settings(catalog: pd.DataFrame, page: str) -> tuple:
             "对比数据时点", options, key="对比数据时点",
             format_func=lambda day: short_date_label(day, statuses[day]),
         )
-        st.caption("比较两天的市值，收益仍从当前月初算起。")
-    elif mode == MONTH_REVIEW_MODE:
-        st.caption("看本月累计收益，规模较上月末。")
-    else:
-        st.caption("看年初以来累计收益，市值比较基准见各页顶部。")
     if YEAR_TO_DATE_MODE not in modes:
         st.caption("缺少年初市值和上年末正式版，年初比较暂不可用。")
     sidebar_nav(page)
@@ -1233,14 +1244,13 @@ def render_settings(catalog: pd.DataFrame, page: str) -> tuple:
 
 
 def render_context_notes(page, catalog, current, mode, prior, year_open, status):
-    render_filter_pills(current, mode, prior, page, year_open, status)
-    if status == SNAPSHOT_STATUS_INTERIM and page == "overview":
-        st.caption("当前为临时版，数据仅截至所选日，月末可能调整。完整月份请选择月末正式版。")
+    if page != "overview":
+        render_filter_pills(current, mode, prior, page, year_open, status)
     if page == "return-plan" and mode != YEAR_TO_DATE_MODE:
         st.caption("年度计划固定使用年初以来的收益，切换侧栏视角不会改变计划完成率。")
     if page in {"asset-class-overview", "strategy-book-overview", "overview", "account-overview",
                 "account-class-breakdown", "mandate-overview", "manager-attribution"}:
-        if mode == SNAPSHOT_COMPARISON_MODE and page != "manager-attribution":
+        if mode == SNAPSHOT_COMPARISON_MODE and page not in {"manager-attribution", "overview"}:
             st.caption(f"市值按 {current} 减 {prior}。收益从 {current[:7]}-01 累计，不能直接当作两日间收益。")
         if mode == YEAR_TO_DATE_MODE and year_open and page != "manager-attribution":
             st.caption(f"源表缺少年初市值，以 {year_open} 月末正式版作为规模基准。")
@@ -1318,73 +1328,118 @@ def contribution_text(summary: pd.DataFrame) -> str:
     return "，".join(parts) + "。" if parts else "各品种综合收益均接近零。"
 
 
-def manager_choices(rows: pd.DataFrame, current: str) -> dict[str, tuple[str, str]]:
-    # IDs only identify an entity within a board. Keep joint and specialty names intact.
-    choices = {}
-    for board in (ATTRIBUTION_BOARD_FIXED, ATTRIBUTION_BOARD_EQUITY):
-        summary = manager_attribution_summary(rows, current, board)
-        for entity, label in manager_attribution_entity_labels(summary).items():
-            choices[f"{label} · {board}"] = (board, entity)
-    return dict(sorted(choices.items()))
-
-
 def account_picker(options: list[str], key: str) -> None:
     st.selectbox(
-        "查某个账户", options, index=None, key=key,
-        placeholder="选择账户，查看收益、配置和久期",
-        on_change=open_account, args=(key,),
+        "账户定位", options, index=None, key=key, label_visibility="collapsed",
+        placeholder="账户 · 配置与收益", on_change=open_account, args=(key,),
     )
 
 
-def render_action_cards(accounts: list[str], managers: dict[str, tuple[str, str]]) -> None:
-    with st.container(key="home-tasks"):
-        st.subheader("你想查什么？")
-        account, manager = st.columns(2)
+def home_header(current, status, accounts, boards):
+    choices = {}
+    for board, summary in boards.items():
+        for entity, label in manager_attribution_entity_labels(summary).items():
+            choices[f"{label} · {board}"] = (board, entity)
+    with st.container(key="desk-header"):
+        title, account, manager = st.columns([1.6, 1, 1.15], gap="small", vertical_alignment="center")
+        with title:
+            tag = "interim" if status == SNAPSHOT_STATUS_INTERIM else ""
+            st.markdown(
+                '<div class="review-header"><strong>组合复盘</strong>'
+                f'<span class="{tag}">{html_text(short_date_label(current, status))}</span></div>',
+                unsafe_allow_html=True,
+            )
         with account:
-            account_picker(accounts, "home_account")
+            account_picker(ordered_account_labels(accounts.account_bucket), "home_account")
         with manager:
             st.selectbox(
-                "找投资经理或受托方", list(managers), index=None,
-                placeholder="输入姓名或机构，直接查看收益归因" if managers else "当前暂无可归因主体",
-                key="home_manager", on_change=open_manager, args=(managers,), disabled=not managers,
+                "经理或受托方定位", sorted(choices), index=None, label_visibility="collapsed",
+                placeholder="经理 / 受托方 · 归因" if choices else "暂无可归因主体",
+                key="home_manager", on_change=open_manager, args=(choices,), disabled=not choices,
             )
-        for col, (target, label, icon) in zip(st.columns(4), [
-            ("return-plan", "收益目标完成多少", "track_changes"),
-            ("asset-class-overview", "收益从哪来", "bar_chart"),
-            ("company-stock-holdings", "股票都买了什么", "list_alt"),
-            ("strategy-book-overview", "比较委内和委外", "compare_arrows"),
-        ]):
-            col.button(label, icon=f":material/{icon}:", key=f"task-{target}",
-                       on_click=go_to, args=(target,), width="stretch")
 
 
-def render_home(data, current, prior, mode, accounts, assets, manager_rows):
-    current_slice = snapshot_slice(data, current)
-    period = "ytd" if mode == YEAR_TO_DATE_MODE else "mtd"
-    mv = float(current_slice.full_market_value.sum())
-    baseline = float(accounts.full_market_value_prior.sum())
-    income = float(current_slice[f"comprehensive_income_{period}"].sum())
-    finance = float(current_slice[f"finance_income_{period}"].sum())
-    capital = float(current_slice[f"avg_capital_{period}"].sum())
-    period_text = period_label(current, mode)
-    render_kpi_grid([
-        {"label": "全组合 · 时点市值", "value": amount(mv),
-         "delta": f"较{('年初' if period == 'ytd' else prior)} {signed_amount(mv-baseline)}",
-         "delta_tone": "negative" if mv < baseline else "positive"},
-        {"label": "综合收益", "value": amount(income), "delta": period_text},
-        {"label": "财务收益", "value": amount(finance), "delta": period_text},
-    ])
-    st.markdown(
-        f'<p class="decision-summary">{html_text(contribution_text(assets))}</p>',
-        unsafe_allow_html=True,
-    )
-    render_action_cards(
-        ordered_account_labels(accounts["account_bucket"]),
-        manager_choices(manager_rows, current),
-    )
-    with st.expander(f"全组合口径与数据来源　·　平均资金占用 {amount(capital)}　·　{len(current_slice):,} 条记录"):
-        st.caption("市值为时点全价市值。收益和平均资金占用按对应期间逐行汇总，以上指标始终覆盖全组合。")
-        st.caption("源表文件　" + "、".join(current_slice["source_file_name"].dropna().unique()))
+def desk_indicators(rows, current):
+    mv = rows["full_market_value"]
+    repo = mv[rows.asset_class.isin(REPO_FINANCING_ASSET_CLASSES)].abs().sum()
+    reverse = mv[rows.asset_class.isin(REVERSE_REPO_ASSET_CLASSES)].abs().sum()
+    indicators = [("正回购融资", amount(repo)), ("净回购融资", amount(repo - reverse))]
+    if "duration" in rows:
+        duration = pd.to_numeric(rows["duration"], errors="coerce")
+        eligible = (duration > CHART_EPSILON) & (mv > CHART_EPSILON)
+        base = mv[eligible].sum()
+        if base > CHART_EPSILON:
+            weighted = np.average(duration[eligible], weights=mv[eligible])
+            indicators += [("加权久期", f"{weighted:.2f} 年"), ("久期覆盖", pct(base / mv.clip(lower=0).sum()))]
+    if current[:4] == "2026":
+        plan, error = load_asset_return_plan(ASSET_RETURN_PLAN_PATH)
+        if not error and not plan.empty:
+            completion = asset_return_completion_summary(rows, current, plan)
+            target = completion["planned_income"].sum(min_count=1)
+            actual = completion["actual_ytd_income"].sum(min_count=1)
+            if target > CHART_EPSILON:
+                indicators.append(("计划内年度完成率", pct(actual / target)))
+    return indicators
+
+
+@st.fragment
+def render_contributions(rows, accounts, assets, active):
+    period = "年初以来" if active == "ytd" else "本月累计"
+    with st.container(horizontal=True, vertical_alignment="center", gap="small"):
+        st.markdown(f"**{period}**　·　亿元", width="content")
+        rank = st.segmented_control(
+            "排序指标", RANK_MODES, default=RANK_MODES[0], key="desk-ranking", label_visibility="collapsed",
+        ) or RANK_MODES[0]
+        show_all = st.toggle("全部明细", key="desk-all", help="默认列出主要正负项，展开后按指标降序列出全部。")
+    family = INCOME_FAMILIES.get(rank, "comprehensive")
+    tables = []
+    for summary, key, name in [(assets, "asset_class", "投资品种"), (accounts, "account_bucket", "账户")]:
+        grouped = group_rows(rows, summary, key, family, RETURN_BASE_THRESHOLD)
+        tables.append(ranking_html(grouped, name, active, rank, show_all))
+    st.markdown(pair_html(*tables), unsafe_allow_html=True)
+
+
+def render_home(data, current, prior, mode, accounts, assets, manager_rows, year_open, status):
+    st.html(Path(__file__).with_name("review_desk.css"))
+    rows = snapshot_slice(data, current)
+    active = "ytd" if mode == YEAR_TO_DATE_MODE else "mtd"
+    baseline = (year_open or "年初") if active == "ytd" else prior
+    boards = {
+        board: manager_attribution_summary(manager_rows, current, board)
+        for board in (ATTRIBUTION_BOARD_FIXED, ATTRIBUTION_BOARD_EQUITY)
+    }
+    home_header(current, status, accounts, boards)
+    st.markdown(portfolio_html(
+        rows, mode, baseline, accounts.full_market_value_delta.sum(min_count=1),
+        RETURN_BASE_THRESHOLD, desk_indicators(rows, current),
+    ), unsafe_allow_html=True)
+    if mode == SNAPSHOT_COMPARISON_MODE:
+        st.caption(f"市值变化按 {current} 减 {prior}，本月收益为 {period_label(current, mode)} 累计。")
+    render_contributions(rows, accounts, assets, active)
+    coverage = manager_attribution_coverage_summary(manager_rows, current)
+    with st.container(horizontal=True, vertical_alignment="center", gap="small"):
+        period = "年初以来" if active == "ytd" else "本月累计"
+        st.markdown(
+            f"**经理与受托方**　·　{period}综合收益　·　归因覆盖 {pct(coverage['market_value_coverage'])}",
+            width="content", help="按去重后的绝对市值计算覆盖率。两板块不含未归属及层级排除项。",
+        )
+        all_managers = st.toggle("全部主体", key="desk-all-managers")
+    tables = [
+        ranking_html(summary, f"{board} · {len(summary)}", active, "综合收益", all_managers, managers=True)
+        for board, summary in boards.items()
+    ]
+    st.markdown(pair_html(*tables), unsafe_allow_html=True)
+    with st.expander(f"口径与来源　·　{len(rows):,} 条记录"):
+        st.caption(
+            "金额单位为亿元，小额另标万元或元。市值为时点全价市值。收益率取当期收益额除以同期平均占用，未年化。"
+            "市值变化按所列基准计算，仅基准日有记录的项目只参与市值变化排序。"
+            "默认展示主要正负项，数据条按本表排序列的最大绝对值缩放。"
+        )
+        st.caption(
+            "加权久期仅含久期及市值均为正的资产，覆盖率以正市值为分母。年度完成率仅含计划覆盖的品种。"
+            "经理归因范围与全组合有差异，详见经理归因页。"
+        )
+        st.caption("源表文件　" + "、".join(rows["source_file_name"].dropna().unique()))
 
 
 def select_local_account(accounts: pd.DataFrame) -> str:
@@ -1635,7 +1690,7 @@ def shared_top_bottom_labels(
 
 
 def _bar_height(row_count: int) -> int:
-    return max(240, min(720, row_count * 36 + 120))
+    return max(185, min(640, row_count * 26 + 52))
 
 
 def render_bar_chart(
@@ -2387,7 +2442,7 @@ def render_asset_return_completion(data: pd.DataFrame, current_month: str) -> No
     zero_rule = alt.Chart(pd.DataFrame({"x": [0]})).mark_rule(color="#475569", opacity=0.55).encode(x="x:Q")
     chart = (
         (planned_bars + actual_bars + actual_labels + zero_rule)
-        .properties(title="计划资产项YTD收益金额完成情况", height=max(280, len(asset_order) * 42 + 80))
+        .properties(title="计划资产项YTD收益金额完成情况", height=max(240, len(asset_order) * 30 + 50))
         .configure_view(strokeWidth=0)
         .configure_title(anchor="start", color=POSITIVE_COLOR, fontSize=15)
     )
@@ -2456,7 +2511,7 @@ def render_asset_return_completion(data: pd.DataFrame, current_month: str) -> No
     )
     rate_chart = (
         (rate_ranges + rate_mid + rate_points + rate_labels)
-        .properties(title="计划资产项综合收益率完成情况", height=max(280, len(asset_order) * 42 + 80))
+        .properties(title="计划资产项综合收益率完成情况", height=max(240, len(asset_order) * 30 + 50))
         .configure_view(strokeWidth=0)
         .configure_title(anchor="start", color=POSITIVE_COLOR, fontSize=15)
     )
@@ -3558,7 +3613,7 @@ def render_heatmap(class_summary: pd.DataFrame, selected_account: str, compariso
     chart_data["_amount_rank_score"] = amount_sign * amount_rank
     chart_data["_return_weighted_score"] = return_sign * return_rank * amount_weight
 
-    heatmap_height = max(300, min(620, len(class_order) * 34 + 80))
+    heatmap_height = max(220, min(600, len(class_order) * 26 + 52))
 
     def heatmap_chart(score_col: str, title: str, legend_title: str):
         return (
@@ -3728,22 +3783,19 @@ def render_manager_attribution_coverage(
     ratio_label = pct(coverage_ratio)
     st.markdown(
         f"""
-        <div class="attribution-coverage">
-            <div class="attribution-coverage-head">
-                <span>归因完整性 · {html_text(snapshot_display_label(current_snapshot))}</span>
-                <strong>{html_text(ratio_label)}</strong>
-            </div>
+        <details class="attribution-coverage">
+            <summary>全组合归因覆盖 · 绝对市值 <strong>{html_text(ratio_label)}</strong>
+                · 签名净额归属比 {html_text(pct(net_coverage))} · 行覆盖 {html_text(pct(row_coverage))}
+            </summary>
             <div class="attribution-coverage-track">
                 <div class="attribution-coverage-fill" style="width:{bar_ratio * 100:.2f}%"></div>
             </div>
             <div class="attribution-coverage-meta">
-                <span>按绝对市值计算，避免正负调节项互相抵消</span>
-                <span>签名净额归属比 {html_text(pct(net_coverage))}（受正负调节影响可超 100%）</span>
-                <span>行覆盖 {html_text(pct(row_coverage))}</span>
+                <span>{html_text(snapshot_display_label(current_snapshot))} · 覆盖率按绝对市值计算。正负调节项会使净额归属比超过 100%。</span>
                 <span>未归属绝对市值 {html_text(amount(float(coverage.get('unattributed_absolute_market_value', 0.0))))} / 净额 {html_text(amount(float(coverage.get('unattributed_market_value', 0.0))))}</span>
                 <span>层级去重 {html_text(amount(float(coverage.get('excluded_market_value', 0.0))))} / {int(coverage.get('excluded_row_count', 0)):,} 行</span>
             </div>
-        </div>
+        </details>
         """,
         unsafe_allow_html=True,
     )
@@ -3843,12 +3895,6 @@ def render_manager_attribution_overview(
         ),
     ]
     render_kpi_grid(cards, grid_class="kpi-grid-attribution")
-    if not changes.empty:
-        prior_snapshot = str(changes["prior_snapshot_date"].iloc[0])
-        st.caption(
-            f"{_manager_flow_label(aligned)} = 当前市值 − {prior_snapshot} 市值 − 本月以来综合收益。"
-            + ("仅供估算，不代表交易流水。" if aligned else "仅供对账，不能据此推断区间加减仓。")
-        )
 
 
 def render_manager_contribution_ranking(
@@ -3882,10 +3928,8 @@ def render_manager_contribution_ranking(
         st.info(f"当前口径暂无可供展示的{metric_text}贡献。")
         return
 
-    st.caption(
-        "看收益率时，悬停核对平均资金占用，较小的分母会放大比例。"
-        if is_return_view else "先看排名首尾的贡献与拖累。横轴压缩了大值，比较金额请读标签。"
-    )
+    if is_return_view:
+        st.caption("小额资金占用会放大收益率，悬停查看分母。")
     chart_data = chart_data.copy()
     chart_data[income_metric] = pd.to_numeric(chart_data[income_metric], errors="coerce")
     chart_data[return_metric] = pd.to_numeric(chart_data[return_metric], errors="coerce")
@@ -3996,7 +4040,7 @@ def render_manager_contribution_ranking(
     st.altair_chart(chart, width="stretch")
     st.caption(
         f"已展示 {len(chart_data)} / {len(summary)} 个主体，按{metric_text}降序。"
-        "绿色为正，红色为负。横轴使用对称对数刻度。"
+        "横轴为对称对数刻度，实际值见标签。"
     )
 
 
@@ -4097,7 +4141,7 @@ def render_manager_comparison_ranking(
         .configure_view(strokeWidth=0)
     )
     st.markdown("#### 较对比时点市值变化全景")
-    st.caption("先看谁的市值变动最大。价格涨跌和资产归属变化也会影响市值。")
+    st.caption("市值变化包含价格及归属调整。")
     st.altair_chart(chart, width="stretch")
     st.caption(
         f"当前时点 {snapshot_display_label(current_snapshot)} 对比 "
@@ -4110,63 +4154,91 @@ def render_manager_comparison_table(
     current_snapshot: str,
     prior_snapshot: str,
     table_key: str,
+    *,
+    summary: pd.DataFrame | None = None,
+    comparison_mode: str = SNAPSHOT_COMPARISON_MODE,
+    view_choice: str = "综合收益额",
 ) -> None:
-    """Show the manager-level current-vs-baseline values for snapshot comparison."""
-    if changes.empty or not prior_snapshot:
-        return
-
-    aligned = _manager_month_aligned(current_snapshot, prior_snapshot)
-    flow_column = f"{_manager_flow_label(aligned)}(亿)"
-    working = changes.copy()
-    required = {
-        "attribution_entity_name",
-        "attribution_scope",
-        "current_full_market_value",
-        "prior_full_market_value",
-        "full_market_value_delta",
-        "estimated_flow",
+    """Combine current performance and movement without dropping prior-only entities."""
+    compare = comparison_mode == SNAPSHOT_COMPARISON_MODE
+    period_choice = manager_attribution_period_for_mode(comparison_mode)
+    period = MANAGER_ATTRIBUTION_PERIODS[period_choice]
+    income, rate = period["income"], period["return"]
+    capital = "avg_capital_ytd" if period_choice == YEAR_TO_DATE_MODE else "avg_capital_mtd"
+    period_tag = str(period["short_label"])
+    flow = _manager_flow_label(_manager_month_aligned(current_snapshot, prior_snapshot))
+    entity = "attribution_entity_id"
+    labels = {
+        "attribution_entity_name": "投资经理/受托机构",
+        "attribution_scope": "委内/委外",
+        "current_full_market_value": "当前市值(亿)",
+        income: f"{period_tag}综合收益(亿)",
+        rate: f"{period_tag}收益率",
+        "full_market_value_delta": "较对比时点变化(亿)" if compare else "较上月末变化(亿)",
+        "estimated_flow": f"{flow}(亿)",
+        capital: f"{period_tag}平均占用(亿)",
+        "prior_full_market_value": "对比时点市值(亿)" if compare else "上月末市值(亿)",
+        "asset_count": "资产数",
     }
-    if not required.issubset(working.columns):
-        return
-    for column in required - {"attribution_entity_name", "attribution_scope"}:
-        working[column] = pd.to_numeric(working[column], errors="coerce")
-    working["_abs_delta"] = working["full_market_value_delta"].abs()
-    working = working.sort_values("_abs_delta", ascending=False).drop(columns="_abs_delta")
-    display = working.rename(
-        columns={
-            "attribution_entity_name": "投资经理/受托机构",
-            "attribution_scope": "委内/委外",
-            "current_full_market_value": "当前市值(亿)",
-            "prior_full_market_value": "对比时点市值(亿)",
-            "full_market_value_delta": "较对比时点变化(亿)",
-            "estimated_flow": flow_column,
-        }
-    )[
-        [
-            "投资经理/受托机构",
-            "委内/委外",
-            "当前市值(亿)",
-            "对比时点市值(亿)",
-            "较对比时点变化(亿)",
-            flow_column,
-        ]
-    ]
-    styled = display.style.format(
-        {
-            "当前市值(亿)": "{:,.2f}",
-            "对比时点市值(亿)": "{:,.2f}",
-            "较对比时点变化(亿)": "{:+,.2f}",
-            flow_column: "{:+,.2f}",
+    if not prior_snapshot or changes.empty:
+        if compare or summary is None or summary.empty:
+            return
+        working = summary.rename(columns={"full_market_value": "current_full_market_value"})
+    elif summary is not None:
+        # Change rows include prior-only managers. Do not backfill their returns with zero.
+        working = changes.drop(columns=["comprehensive_income_mtd"], errors="ignore").merge(
+            summary[[entity, income, rate, capital, "asset_count"]], on=entity, how="left", validate="1:1"
+        )
+        prior_only = ~working[entity].isin(summary[entity])
+        working.loc[prior_only, "attribution_scope"] += "（仅基准日）"
+    else:
+        working = changes.copy()
+
+    if compare:
+        working = working.sort_values("full_market_value_delta", key=lambda s: s.abs(), ascending=False)
+        heading = "较对比数据时点变化 · 按市值变化绝对值"
+    else:
+        by = rate if view_choice == "综合收益率" else income
+        working = working.sort_values(by, ascending=False, kind="stable")
+        heading = f"经理与受托机构 · 按{period_tag}{view_choice}排序"
+    visible = [key for key in labels if key in working]
+    formats = {labels[key]: "{:,.2f}" for key in visible[2:]}
+    formats.update({
+        labels[income]: "{:+,.2f}", labels[rate]: "{:+.2%}", labels["asset_count"]: "{:,.0f}",
+        labels["full_market_value_delta"]: "{:+,.2f}", labels["estimated_flow"]: "{:+,.2f}",
+    })
+    display = working[visible].rename(columns=labels).reset_index(drop=True)
+    styled = display.style.format(formats, na_rep="—")
+    st.markdown(f"**{heading}**　·　亿元　·　勾选行查看持仓")
+    if compare:
+        st.caption(f"{current_snapshot} 对比 {prior_snapshot} · 收益按本月累计。")
+
+    # Streamlit selection indices refer to the supplied frame even after client-side sorting.
+    entity_ids = working[entity].tolist() if entity in working else []
+
+    def open_selected_manager() -> None:
+        selected = st.session_state[table_key]["selection"]["rows"]
+        if selected and 0 <= selected[0] < len(entity_ids):
+            st.session_state["review_entity"] = entity_ids[selected[0]]
+            st.session_state["review_focus"] = True
+
+    st.dataframe(
+        styled, width="stretch", hide_index=True, key=table_key,
+        column_config={
+            labels["attribution_entity_name"]: st.column_config.TextColumn("经理 / 受托方", pinned=True, width=113),
+            labels["attribution_scope"]: st.column_config.TextColumn("归属", width=53),
+            labels["current_full_market_value"]: st.column_config.NumberColumn("市值", width=79),
+            labels[income]: st.column_config.NumberColumn(f"{period_tag}综合", width=83),
+            labels[rate]: st.column_config.NumberColumn(f"{period_tag}收益率", width=86),
+            labels["full_market_value_delta"]: st.column_config.NumberColumn("市值变化", width=76),
+            labels["estimated_flow"]: st.column_config.NumberColumn(flow, width=116),
+            labels[capital]: st.column_config.NumberColumn(f"{period_tag}平均占用", width=100),
+            labels["prior_full_market_value"]: st.column_config.NumberColumn("基准市值", width=80),
+            labels["asset_count"]: st.column_config.NumberColumn("资产数", width=66),
         },
-        na_rep="—",
+        row_height=28, height=min(10, len(working)) * 28 + 40,
+        on_select=open_selected_manager if entity_ids else "ignore", selection_mode="single-row",
     )
-    st.markdown("#### 较对比数据时点变化")
-    st.caption(
-        f"当前时点 {snapshot_display_label(current_snapshot)} 对比 "
-        f"{snapshot_display_label(prior_snapshot)}，按市值变化绝对值排序。"
-        + ("末列已扣除本月综合收益。" if aligned else "末列扣除的是本月累计收益，不能用于估算区间净配置。")
-    )
-    st.dataframe(styled, width="stretch", hide_index=True, key=table_key)
 
 
 def render_manager_asset_contribution_chart(
@@ -4190,7 +4262,7 @@ def render_manager_asset_contribution_chart(
     if working.empty:
         st.info("当前主体暂无非零资产收益贡献。")
         return
-    st.caption("先看两端哪些资产贡献或拖累最大，悬停核对账户和市值。图中最多展示 12 项。")
+    st.caption("最多展示 12 项，悬停查看账户和当前市值。")
     working["attribution_entity_id"] = working["asset_key"].astype(str)
     chart_data = _manager_focus_rows(working, income_metric, limit=12)
     duplicate_names = chart_data["asset_name"].astype(str).duplicated(keep=False)
@@ -4206,14 +4278,20 @@ def render_manager_asset_contribution_chart(
     y_encoding = alt.Y(
         "_asset_label:N",
         title=None,
-        sort=alt.SortField(field="_value", order="descending"),
-        axis=alt.Axis(labelLimit=260),
+        sort=chart_data.sort_values("_value", ascending=False)["_asset_label"].tolist(),
+        axis=alt.Axis(labelLimit=124),
     )
+    left, right = min(0.0, chart_data["_value"].min()), max(0.0, chart_data["_value"].max())
+    # Reserve a right margin for the aligned income labels, including all-negative selections.
+    income_scale = alt.Scale(domain=[left, right + 0.4 * (right - left)], nice=False)
     bars = (
         alt.Chart(chart_data)
         .mark_bar(cornerRadiusEnd=3)
         .encode(
-            x=alt.X("_value:Q", title=f"{short_label}综合收益额(亿)", axis=alt.Axis(format=",.1f")),
+            x=alt.X(
+                "_value:Q", title=f"{short_label}综合收益额(亿)",
+                axis=alt.Axis(format=",.1f", labelFlush=True, tickCount=5), scale=income_scale,
+            ),
             y=y_encoding,
             color=alt.Color(
                 "_direction:N",
@@ -4233,10 +4311,18 @@ def render_manager_asset_contribution_chart(
     zero_rule = alt.Chart(pd.DataFrame({"x": [0.0]})).mark_rule(
         color="#64748B",
         opacity=0.65,
-    ).encode(x="x:Q")
-    chart = (bars + zero_rule).properties(height=max(300, len(chart_data) * 30)).configure_view(strokeWidth=0)
+    ).encode(x=alt.X("x:Q", scale=income_scale))
+    # Keep the exact income visible without requiring a hover in the paired chart.
+    labels = (
+        alt.Chart(chart_data)
+        .mark_text(align="right", dx=-3, fontSize=11, color="#1B3A5C")
+        .encode(
+            x=alt.value("width"), y=y_encoding, text="_value_label:N",
+            tooltip=[alt.Tooltip("asset_name:N", title="资产名称")],
+        )
+    )
+    chart = (bars + zero_rule + labels).properties(height=338).configure_view(strokeWidth=0)
     st.altair_chart(chart, width="stretch")
-    st.caption("贡献按综合收益额排序，当前持仓规模见下方面积图。")
 
 
 def manager_attribution_entity_labels(summary: pd.DataFrame) -> dict[str, str]:
@@ -4437,16 +4523,12 @@ def render_manager_holding_treemap(
         return
     prior_snapshot_date = str(holdings["prior_snapshot_date"].iloc[0] or "")
     prior_available = bool(prior_snapshot_date)
-    st.caption("面积越大，当前持仓市值越高。百分比以全部正市值持仓为分母，点击色块可放大。")
     if not prior_available:
-        st.caption("缺少可比时点，不显示仓位变化。")
+        st.caption("面积为正市值占比，暂无可比时点。")
     elif aligned:
-        st.caption(
-            f"较 {prior_snapshot_date} 月末，↑ 估算加仓，↓ 估算减仓，NEW 新建仓，→ 基本持平。"
-            "按市值变化扣除本月综合收益估算，仅供复盘。"
-        )
+        st.caption("正市值占比 · ↑ 加仓 / ↓ 减仓为估算，NEW 新建，→ 持平。")
     else:
-        st.caption(f"对比 {prior_snapshot_date}。两期市值差与本月收益的起点不同，不显示加减仓箭头。")
+        st.caption("正市值占比 · 基准与月初不一致，省略加减仓箭头。")
 
     palette = [
         "#1B3A5C",
@@ -4626,7 +4708,7 @@ def render_manager_holding_treemap(
         )
     )
     figure.update_layout(
-        height=520,
+        height=388,
         margin={"t": 8, "r": 8, "b": 8, "l": 8},
         paper_bgcolor="rgba(0,0,0,0)",
         font={"family": "Microsoft YaHei, Arial, sans-serif", "color": "#FFFFFF", "size": 13},
@@ -4694,6 +4776,7 @@ def render_manager_attribution_tab(
     comparison_mode: str = MONTH_REVIEW_MODE,
     *,
     focus: bool = False,
+    selector_column=None,
 ) -> None:
     summary = manager_attribution_summary(attribution_rows, current_snapshot, board)
     if summary.empty:
@@ -4715,14 +4798,13 @@ def render_manager_attribution_tab(
     state_suffix = "fixed" if board == ATTRIBUTION_BOARD_FIXED else "equity"
     if not focus:
         render_manager_attribution_overview(summary, changes, period_choice, aligned=aligned)
+        render_manager_comparison_table(
+            changes, current_snapshot, prior_snapshot,
+            table_key=f"manager-attribution-comparison-{board}",
+            summary=summary, comparison_mode=comparison_mode, view_choice=trend_view,
+        )
         if comparison_mode == SNAPSHOT_COMPARISON_MODE:
             render_manager_comparison_ranking(changes, current_snapshot, prior_snapshot)
-            render_manager_comparison_table(
-                changes,
-                current_snapshot,
-                prior_snapshot,
-                table_key=f"manager-attribution-comparison-{board}",
-            )
         else:
             render_manager_contribution_ranking(summary, period_choice, trend_view)
         return
@@ -4737,7 +4819,8 @@ def render_manager_attribution_tab(
             if income_values.notna().any() else next(iter(entity_labels))
         )
     st.session_state[primary_key] = requested if requested in entity_labels else None
-    primary_entity = st.selectbox(
+    picker = selector_column if selector_column is not None else st
+    primary_entity = picker.selectbox(
         "选择观察主体",
         list(entity_labels),
         index=None,
@@ -4763,13 +4846,30 @@ def render_manager_attribution_tab(
     estimated_flow = float(change_row["estimated_flow"].iloc[0]) if not change_row.empty else np.nan
     period_income = float(detail_summary[income_metric])
     period_return = float(detail_summary[return_metric])
+    asset_detail = manager_asset_detail(attribution_rows, current_snapshot, board, primary_entity)
+    alternate_period = MANAGER_ATTRIBUTION_PERIODS[
+        MONTH_REVIEW_MODE if period_choice == YEAR_TO_DATE_MODE else YEAR_TO_DATE_MODE
+    ]
+    alternate_income = signed_amount(float(detail_summary[alternate_period["income"]]))
+    rate_rank = summary[return_metric].rank(ascending=False, method="min")
+    rank_delta = (
+        f"收益率 #{int(rate_rank.loc[detail_index])} / {rate_rank.count()}"
+        if pd.notna(rate_rank.loc[detail_index]) else "收益率无排名"
+    )
+    market_delta = (
+        signed_amount(float(change_row["full_market_value_delta"].iloc[0])) if not change_row.empty else ""
+    )
     st.markdown(f"#### 主体详情｜{entity_labels.get(primary_entity, primary_entity)}")
     render_kpi_grid(
         [
-            {"label": "当前市值", "value": amount(float(detail_summary["full_market_value"])), "tone": tone},
+            {
+                "label": "当前市值", "value": amount(float(detail_summary["full_market_value"])), "tone": tone,
+                "delta": f"较基准 {market_delta}" if market_delta else "暂无可比时点",
+            },
             {
                 "label": f"{short_label}综合收益",
                 "value": signed_amount(period_income),
+                "delta": f"{alternate_period['short_label']} {alternate_income}",
                 "tone": "positive" if period_income >= 0 else "negative",
             },
             {
@@ -4778,7 +4878,7 @@ def render_manager_attribution_tab(
                 "delta": f"资金占用 {amount(float(detail_summary[capital_metric]))}",
                 "tone": tone,
             },
-            {"label": "全板块贡献排名", "value": rank_label, "delta": "按综合收益额", "tone": tone},
+            {"label": "板块收益额排名", "value": rank_label, "delta": rank_delta, "tone": tone},
             {
                 "label": _manager_flow_label(aligned) if prior_snapshot else "估算净配置变化",
                 "value": signed_amount(estimated_flow),
@@ -4798,7 +4898,10 @@ def render_manager_attribution_tab(
                     else tone
                 ),
             },
-            {"label": "资产数量", "value": f"{int(detail_summary['asset_count']):,}", "tone": tone},
+            {
+                "label": "资产数量", "value": f"{int(detail_summary['asset_count']):,}", "tone": tone,
+                "delta": f"覆盖 {asset_detail['account_bucket'].nunique()} 个账户",
+            },
         ],
         grid_class="kpi-grid-attribution",
     )
@@ -4808,13 +4911,9 @@ def render_manager_attribution_tab(
             "横向评价请优先结合收益额、当前市值与资产明细。"
         )
 
-    asset_detail = manager_asset_detail(
-        attribution_rows,
-        current_snapshot,
-        board,
-        primary_entity,
-    )
-    render_manager_asset_contribution_chart(asset_detail, period_choice)
+    performance, positions = st.columns(2)
+    with performance:
+        render_manager_asset_contribution_chart(asset_detail, period_choice)
     holdings = manager_holding_map(
         attribution_rows,
         current_snapshot,
@@ -4823,13 +4922,11 @@ def render_manager_attribution_tab(
         max_assets=20,
         prior_snapshot_date=prior_snapshot,
     )
-    render_manager_holding_treemap(
-        holdings,
-        asset_detail,
-        chart_key=f"manager-attribution-holding-map-{state_suffix}",
-        period_choice=period_choice,
-        aligned=aligned,
-    )
+    with positions:
+        render_manager_holding_treemap(
+            holdings, asset_detail, chart_key=f"manager-attribution-holding-map-{state_suffix}",
+            period_choice=period_choice, aligned=aligned,
+        )
     exited_holdings = manager_exited_holdings(
         attribution_rows,
         current_snapshot,
@@ -4908,7 +5005,7 @@ def render_manager_attribution_dashboard(
     requested_board = st.session_state.get("review_board")
     st.session_state[board_key] = requested_board if requested_board in boards else boards[0]
     st.session_state[focus_key] = bool(st.session_state.get("review_focus", False))
-    board_col, focus_col = st.columns([2, 3])
+    board_col, focus_col, selector_col = st.columns([1, 1.35, 1.35])
     with board_col:
         board = st.radio(
             "选择归因板块", boards, horizontal=True, key=board_key,
@@ -4931,45 +5028,42 @@ def render_manager_attribution_dashboard(
         prior_snapshot = str(baseline_snapshot)
 
     period_choice = manager_attribution_period_for_mode(comparison_mode)
-    income_label = "年初以来（YTD）" if period_choice == YEAR_TO_DATE_MODE else "本月以来（MTD）"
-    baseline_label = snapshot_display_label(prior_snapshot) if prior_snapshot else "暂无可比时点"
-    st.caption(f"{board}板块 · {income_label}收益截至 {current_snapshot} · 持仓变化基准为{baseline_label}")
     if (
         comparison_mode == SNAPSHOT_COMPARISON_MODE
         and prior_snapshot
         and not _manager_month_aligned(current_snapshot, prior_snapshot)
     ):
         st.info(
-            f"市值与 {prior_snapshot} 比较，收益从 {current_snapshot[:7]}-01 起累计。"
-            "两者期间不同，扣除本月收益后的差额仅供对账，无法据此判断区间加减仓。"
+            f"市值比较基准为 {prior_snapshot}，收益从 {current_snapshot[:7]}-01 起累计。"
+            "扣除本月收益后的差额仅供对账，不能据此推断加减仓。"
         )
 
     attribution_rows = get_attribution_rows(data)
     trend_view = MANAGER_ATTRIBUTION_VIEW_OPTIONS[0]
     if not focus:
-        trend_view = st.radio(
+        trend_view = selector_col.radio(
             "同类趋势指标" if comparison_mode == SNAPSHOT_COMPARISON_MODE else "收益趋势 / 全景指标",
             MANAGER_ATTRIBUTION_VIEW_OPTIONS,
             horizontal=True,
             key="manager-attribution-trend-view",
         )
-        st.caption("归因完整性覆盖全组合。下方排名只比较所选板块，切到「单一主体观察」可以查看资产明细。")
-        coverage = manager_attribution_coverage_summary(attribution_rows, current_snapshot)
-        render_manager_attribution_coverage(coverage, current_snapshot)
 
     render_manager_attribution_tab(
         attribution_rows, current_snapshot, prior_snapshot, board, period_choice, trend_view,
-        comparison_mode=comparison_mode, focus=focus,
+        comparison_mode=comparison_mode, focus=focus, selector_column=selector_col,
     )
     if not focus:
+        coverage = manager_attribution_coverage_summary(attribution_rows, current_snapshot)
+        render_manager_attribution_coverage(coverage, current_snapshot)
         render_manager_history(
             load_history or (lambda: attribution_rows), current_snapshot, board, period_choice, trend_view,
         )
     if board == ATTRIBUTION_BOARD_EQUITY and comparison_mode == YEAR_TO_DATE_MODE:
         render_outsourced_funding_note(attribution_rows, current_snapshot)
     show_block_note(
-        "本模块跟随左侧分析视角。贡献排名按所选板块的综合收益额计算，收益率分母为同期平均资金占用。"
-        "经理持仓变化以所列基准日比较，即使选择年初以来，估算净配置也只从市值差额中扣除本月综合收益。"
+        "本模块跟随左侧分析视角。收益额与收益率分别在所选板块排名，分母为同期平均资金占用，"
+        "分母不可用的主体不参与收益率排名。YTD 为年初累计，MTD 为本月累计。"
+        "估算净配置变化 = 当前市值 − 上月末市值 − 本月综合收益。其他对比基准仅展示扣本月收益后的差额。"
         "估算包含估值、归属调整等影响，不能替代交易流水。"
     )
 
@@ -5284,9 +5378,10 @@ def main() -> None:
         st.warning("部分字段暂缺，相关模块可能展示不全。请在侧栏刷新数据。缺少 " + "、".join(missing))
 
     page = st.session_state.get("review_page", "overview")
-    with st.sidebar:
+    with st.sidebar, st.container(key="review-settings", gap="xxsmall"):
         current_month, comparison_mode, prior_month, year_open, status, modes = render_settings(catalog, page)
-    render_page_header(page)
+    if page != "overview":
+        render_page_header(page)
     if page == "guide":
         render_guide(start_case, modes)
         return
@@ -5296,8 +5391,6 @@ def main() -> None:
         return
 
     render_context_notes(page, catalog, current_month, comparison_mode, prior_month, year_open, status)
-    if page != "overview":
-        st.markdown(f'<p class="review-tip">{html_text(READING_TIPS[page])}</p>', unsafe_allow_html=True)
     source_key = (*source, STRATEGY_CLASSIFICATION_VERSION)
     dates = tuple(sorted({current_month, prior_month, year_open} - {""}))
     # Both the manager overview and detail use the current/baseline pair.
@@ -5329,7 +5422,7 @@ def main() -> None:
 
         if page == "overview":
             managers = cached_window(source_key, (current_month,), "attribution", raw)
-            render_home(data, current_month, prior_month, comparison_mode, accounts, assets, managers)
+            render_home(data, current_month, prior_month, comparison_mode, accounts, assets, managers, year_open, status)
         elif page == "asset-class-overview":
             render_asset_overview(assets, current_month, prior_month, comparison_mode)
         elif page == "return-plan":
