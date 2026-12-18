@@ -69,7 +69,7 @@ class MonthlyMonitorImportTest(unittest.TestCase):
             if entry['source_file_name'].startswith('固收类资产')
         ]
 
-        weekly_dates = ['2026-11-19', '2026-11-26', '2026-12-03', '2026-12-10']
+        weekly_dates = ['2026-11-26', '2026-12-03', '2026-12-10', '2026-12-17']
         self.assertEqual([entry['snapshot_date'] for entry in weekly], weekly_dates)
         self.assertEqual(len(manifest['snapshots']), 28)
         october = next(entry for entry in manifest['snapshots'] if entry['snapshot_date'] == '2026-10-31')
@@ -105,6 +105,20 @@ class MonthlyMonitorImportTest(unittest.TestCase):
             'full_market_value': 8343.3783576597,
             'finance_income_mtd': 27.3542766811,
             'comprehensive_income_mtd': -10.9304610907,
+        }.items():
+            self.assertAlmostEqual(float(frame[field].sum()), total, places=7)
+
+    def test_20261217_source_controls(self):
+        path = Path(__file__).resolve().parents[1] / 'data/snapshot_parquet/2026-12-17.parquet'
+        frame = pd.read_parquet(path)
+        self.assertEqual(len(frame), 19717)
+        self.assertEqual(frame.snapshot_date.unique().tolist(), ['2026-12-17'])
+        self.assertEqual(frame.snapshot_status.unique().tolist(), ['interim'])
+        self.assertTrue(frame.source_row_no.is_unique)
+        for field, total in {
+            'full_market_value': 8454.7344774041,
+            'finance_income_mtd': 26.9552627919,
+            'comprehensive_income_mtd': 80.1531970927,
         }.items():
             self.assertAlmostEqual(float(frame[field].sum()), total, places=7)
 

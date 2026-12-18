@@ -1,5 +1,5 @@
 {
-  "created_at": "2026-12-11T10:29:59.458353+00:00",
+  "created_at": "2026-12-18T11:59:56.987897+00:00",
   "manifest_version": "snapshot-parquet-v3",
   "snapshots": [
     {
@@ -430,20 +430,6 @@
       "source_rows": 17539
     },
     {
-      "comprehensive_income_mtd": 4.854371125100002,
-      "finance_income_mtd": 4.2466193914000065,
-      "full_market_value": 8335.4397992614,
-      "parquet_file": "2026-11-19.parquet",
-      "parquet_file_hash": "048a16ef91ea5289233e33fd7717a142a01842aab6f7fd2a9e72b12cf7ffa7bf",
-      "sheet_name": "Pivot Cache",
-      "snapshot_date": "2026-11-19",
-      "snapshot_month": "2026-11",
-      "snapshot_status": "interim",
-      "source_file_hash": "acf6fd3d51c4a93606a051f4f7835455a854c117ba40e52420907297deea7d74",
-      "source_file_name": "固收类资产（截至20261119）.xlsx",
-      "source_rows": 18450
-    },
-    {
       "comprehensive_income_mtd": -38.64918400010001,
       "finance_income_mtd": -6.1269461176,
       "full_market_value": 8314.5158324395,
@@ -498,6 +484,20 @@
       "source_file_hash": "497f254e33008f6be42b2a37d84407e07aa797ab0e45755efbc1665db5596165",
       "source_file_name": "固收类资产（截至20261210）.xlsx",
       "source_rows": 19389
+    },
+    {
+      "comprehensive_income_mtd": 80.1531970927,
+      "finance_income_mtd": 26.955262791899997,
+      "full_market_value": 8454.7344774041,
+      "parquet_file": "2026-12-17.parquet",
+      "parquet_file_hash": "6583cb578fac90a8a8094e2fa5dbe1eaf52f6407ea2fde2a02342679124f0969",
+      "sheet_name": "Pivot Cache",
+      "snapshot_date": "2026-12-17",
+      "snapshot_month": "2026-12",
+      "snapshot_status": "interim",
+      "source_file_hash": "f1528c1e8e29b8a5bb7759ac2ee7801df965c0c3d9dcdb8c1bd0c912aab8798a",
+      "source_file_name": "固收类资产（截至20261217）.xlsx",
+      "source_rows": 19717
     }
   ]
 }
