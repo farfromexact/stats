@@ -1,4 +1,4 @@
-streamlit>=1.56
+streamlit
 pandas
 openpyxl
 lxml

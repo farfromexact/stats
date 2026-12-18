@@ -18,9 +18,10 @@ from app import (
     render_manager_comparison_table,
     render_manager_contribution_ranking,
     render_manager_exited_holdings,
+    render_action_cards,
     render_filter_pills,
+    sidebar_nav,
 )
-from review_navigation import PAGES, RELATED
 
 
 class ManagerAttributionViewsTest(unittest.TestCase):
@@ -110,41 +111,7 @@ class ManagerAttributionViewsTest(unittest.TestCase):
 
         self.assertEqual(altair_chart.call_count, 2)
         for call in altair_chart.call_args_list:
-            spec = call.args[0].to_dict()
-            self.assertGreaterEqual(spec["height"], 300)
-            self.assertEqual([item["mark"]["type"] for item in spec["layer"]],
-                             ["rule", "rule", "point", "text", "rect"])
-            self.assertEqual(spec["layer"][0]["encoding"]["x2"], {"datum": 0})
-            self.assertEqual(spec["params"][0]["select"]["on"], "pointerover")
-            self.assertEqual(spec["layer"][-1]["encoding"]["x2"], {"value": "width"})
-            self.assertIn("full_market_value", [v["field"] for v in spec["layer"][-1]["encoding"]["tooltip"]])
-
-    def test_small_signed_assets_remain_distinct_and_keyboard_values_keep_full_names(self):
-        name = "同名资产 <A> " + "长名称" * 20
-        assets = pd.DataFrame({
-            "asset_key": ["a", "b"], "asset_name": [name] * 2, "asset_class": ["股票"] * 2,
-            "asset_code": ["002", "001"], "account_bucket": ["自有"] * 2,
-            "full_market_value": [0.4, 0.5], "comprehensive_income_ytd": [-0.0002, 0.0003],
-            "comprehensive_return_ytd": [-0.0005, 0.0006],
-        })
-        with (
-            patch("app.st.markdown"), patch("app.st.caption"),
-            patch("app.st.altair_chart") as chart, patch("app.st.html") as html,
-        ):
-            render_manager_asset_contribution_chart(assets, YEAR_TO_DATE_MODE)
-
-        spec = chart.call_args.args[0].to_dict()
-        plotted = [row for data in spec["datasets"].values() for row in data if "_asset_label" in row]
-        self.assertEqual(len({r["_asset_label"] for r in plotted}), 2)
-        self.assertEqual([r["_value_label"] for r in plotted], ["+3万", "-2万"])
-        self.assertEqual([r["_accent"] for r in plotted], ["#008D85", "#D6554B"])
-        table = html.call_args.args[0]
-        self.assertIn('<div tabindex="0"', table)
-        self.assertIn(name.replace("<A>", "&lt;A&gt;"), table)
-        self.assertNotIn("<A>", table)
-        self.assertIn("+0.00030", table)
-        self.assertIn("-0.0500%", table)
-        self.assertNotIn("_value", assets)
+            self.assertGreaterEqual(call.args[0].to_dict()["height"], 300)
 
     def test_contribution_panorama_keeps_every_manager_visible(self):
         names = [f"主体{i}" for i in range(16)] + ["华泰", "富国基金"]
@@ -201,8 +168,6 @@ class ManagerAttributionViewsTest(unittest.TestCase):
         x_encoding = chart_spec["layer"][0]["encoding"]["x"]
         self.assertEqual(x_encoding["title"], "YTD综合收益率")
         self.assertEqual(x_encoding["axis"]["format"], ".1%")
-        self.assertEqual(x_encoding["scale"]["type"], "symlog")
-        self.assertAlmostEqual(x_encoding["scale"]["constant"], .01)
         dataset_rows = [
             row
             for dataset in chart_spec.get("datasets", {}).values()
@@ -283,19 +248,26 @@ class ManagerAttributionViewsTest(unittest.TestCase):
         values = {row["_entity_label"]: row["_value"] for row in dataset_rows}
         self.assertEqual(values["华泰 · 委外"], 3.0)
         self.assertEqual(values["富国基金 · 委外"], -2.0)
-        self.assertEqual(chart_spec["layer"][0]["encoding"]["x"]["scale"]["type"], "linear")
-        self.assertEqual([r["_value_label"] for r in dataset_rows], ["+3.00", "-2.00"])
-        fields = {t["field"] for t in chart_spec["layer"][-1]["encoding"]["tooltip"]}
-        self.assertTrue({"current_full_market_value", "prior_full_market_value", "estimated_flow"} <= fields)
         self.assertIn("较对比时点市值变化全景", markdown.call_args.args[0])
         self.assertIn("2026-06-30", caption.call_args.args[0])
 
     def test_retired_manager_breakdown_is_removed_from_navigation(self):
-        self.assertEqual(PAGES["manager-attribution"], "投资经理 / 受托方归因")
-        self.assertIn("manager-attribution", RELATED["asset-class-overview"])
-        self.assertNotIn("manager-breakdown", PAGES)
-        self.assertNotIn("品种内投资经理/受托机构拆解", PAGES.values())
-        self.assertNotIn("asset-evidence", PAGES)
+        with patch("app.st.markdown") as markdown:
+            sidebar_nav()
+
+        navigation = markdown.call_args.args[0]
+        self.assertIn('href="#manager-attribution"', navigation)
+        self.assertNotIn('href="#manager-breakdown"', navigation)
+        self.assertNotIn("品种内投资经理/受托机构拆解", navigation)
+        self.assertNotIn('href="#asset-evidence"', navigation)
+
+        with patch("app.st.markdown") as markdown:
+            render_action_cards()
+        action_cards = markdown.call_args.args[0]
+        self.assertIn('href="#manager-attribution"', action_cards)
+        self.assertIn("看经理归因", action_cards)
+        self.assertNotIn('href="#manager-breakdown"', action_cards)
+        self.assertNotIn('href="#asset-evidence"', action_cards)
 
     def test_filter_pills_drop_retired_asset_and_manager_filters(self):
         with patch("app.st.markdown") as markdown:
@@ -303,13 +275,12 @@ class ManagerAttributionViewsTest(unittest.TestCase):
                 "2026-08-06",
                 YEAR_TO_DATE_MODE,
                 "2026-07-31",
-                "overview",
+                "传统",
             )
 
         rendered = markdown.call_args.args[0]
         self.assertIn("当前视角", rendered)
-        self.assertIn("全组合", rendered)
-        self.assertNotIn("账户", rendered)
+        self.assertIn("账户", rendered)
         self.assertNotIn("投资品种", rendered)
         self.assertNotIn("投资经理/受托机构", rendered)
 
@@ -317,10 +288,11 @@ class ManagerAttributionViewsTest(unittest.TestCase):
         source = inspect.getsource(app_module.main)
         dashboard_source = inspect.getsource(app_module.render_manager_attribution_dashboard)
 
-        self.assertIn('page == "manager-attribution"', source)
+        self.assertIn('section_anchor("manager-attribution")', source)
+        self.assertIn('st.subheader("投资经理 / 受托方归因")', source)
         self.assertIn("render_manager_attribution_dashboard", source)
         self.assertIn(
-            "data, current_month, comparison_mode, prior_month,",
+            "render_manager_attribution_dashboard(data, current_month, comparison_mode, prior_month)",
             source,
         )
         self.assertIn("comparison_mode == SNAPSHOT_COMPARISON_MODE", dashboard_source)

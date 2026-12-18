@@ -34,7 +34,6 @@ class ManagerHoldingTreemapTest(unittest.TestCase):
         with (
             patch("app.st.markdown"),
             patch("app.st.caption"),
-            patch("app.st.html") as values,
             patch("app.st.plotly_chart") as plotly_chart,
         ):
             render_manager_holding_treemap(
@@ -50,12 +49,6 @@ class ManagerHoldingTreemapTest(unittest.TestCase):
         )
         self.assertEqual(figure.layout.uniformtext.minsize, 10)
         self.assertEqual(figure.layout.uniformtext.mode, "hide")
-        self.assertTrue(figure.data[0].pathbar.visible)
-        self.assertEqual(figure.data[0].customdata[1][11], "100.0000%")
-        self.assertEqual(figure.data[0].customdata[0][11], "—")
-        self.assertIn("品种内占比", figure.data[0].hovertemplate)
-        self.assertIn("测试资产", values.call_args.args[0])
-        self.assertIn("100.0000%", values.call_args.args[0])
 
     def test_period_choice_updates_holding_map_values_and_tooltip(self):
         holdings = pd.DataFrame(
