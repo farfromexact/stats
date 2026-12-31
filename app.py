@@ -85,7 +85,7 @@ YEAR_TO_DATE_MODE = "年初以来"
 MONTH_REVIEW_MODE = "单月复盘"
 SNAPSHOT_COMPARISON_MODE = "时点对比"
 COMPARISON_MODE_OPTIONS = [YEAR_TO_DATE_MODE, MONTH_REVIEW_MODE, SNAPSHOT_COMPARISON_MODE]
-ASSET_RETURN_PLAN_PATH = DATA_DIR.parent / "asset_return_plan_2026.csv"
+ASSET_RETURN_PLAN_DIR = DATA_DIR.parent
 MAINTENANCE_MESSAGE = "多事之秋，我们秋天再见"
 MAINTENANCE_SUBMESSAGE = "如有需要微信找我"
 CHART_EPSILON = 1e-9
@@ -2140,24 +2140,56 @@ def load_asset_return_plan(path: Path) -> tuple[pd.DataFrame, str | None]:
     if not path.exists():
         return pd.DataFrame(columns=sorted(required_columns)), f"未找到资产收益计划配置表：{path}"
 
-    plan = pd.read_csv(path, encoding="utf-8-sig")
+    try:
+        plan = pd.read_csv(path, encoding="utf-8-sig")
+    except (OSError, UnicodeError, pd.errors.EmptyDataError, pd.errors.ParserError):
+        return pd.DataFrame(), "无法读取资产收益计划，请检查 CSV 内容和 UTF-8 编码。"
     missing_columns = sorted(required_columns - set(plan.columns))
     if missing_columns:
         return pd.DataFrame(columns=sorted(required_columns)), "资产收益计划配置表缺少字段：" + "、".join(missing_columns)
 
     plan = plan.copy()
-    plan["enabled"] = plan["enabled"].astype(str).str.lower().isin({"1", "true", "yes", "y", "是"})
+    plan["enabled"] = plan["enabled"].astype(str).str.strip().str.lower().isin({"1", "true", "yes", "y", "是"})
     plan = plan[plan["enabled"]].copy()
-    for column in [
+    if plan.empty:
+        return plan, "尚未启用任何计划项。"
+    numeric_columns = [
         "display_order",
         "plan_balance",
         "target_return_mid",
         "target_return_low",
         "target_return_high",
-    ]:
+    ]
+    for column in numeric_columns:
         plan[column] = pd.to_numeric(plan[column], errors="coerce")
-    plan = plan.dropna(subset=["plan_asset", "display_order", "target_return_low", "target_return_high"])
+    if (
+        not np.isfinite(plan[numeric_columns]).all().all()
+        or plan["plan_asset"].fillna("").astype(str).str.strip().eq("").any()
+        or not plan["mapped_asset_classes"].map(_split_plan_asset_classes).map(bool).all()
+    ):
+        return pd.DataFrame(), "启用的计划项不完整，请检查资产名称、排序、配置余额、收益目标和品种映射。"
+    if not plan["target_return_mid"].between(plan["target_return_low"], plan["target_return_high"]).all():
+        return pd.DataFrame(), "收益率目标中值应在上下限之间。"
     return plan.sort_values("display_order"), None
+
+
+def available_return_plans(
+    snapshots: list[str], cutoff: str, plan_dir: Path
+) -> tuple[dict[str, tuple[str, pd.DataFrame]], list[str]]:
+    """Pair each valid plan with the latest same-year snapshot at or before the dashboard cutoff."""
+    latest = {date[:4]: date for date in sorted(snapshots) if date <= cutoff}
+    plans = {}
+    warnings = []
+    for year, date in latest.items():
+        path = plan_dir / f"asset_return_plan_{year}.csv"
+        if not path.is_file():
+            continue
+        plan, error = load_asset_return_plan(path)
+        if error:
+            warnings.append(f"{year} 年计划暂不可用。{error}")
+        else:
+            plans[year] = (date, plan)
+    return plans, warnings
 
 
 def asset_return_completion_summary(data: pd.DataFrame, current_month: str, plan: pd.DataFrame) -> pd.DataFrame:
@@ -2256,23 +2288,35 @@ def asset_return_completion_summary(data: pd.DataFrame, current_month: str, plan
 
 
 def render_asset_return_completion(data: pd.DataFrame, current_month: str) -> None:
-    if current_month[:4] != "2026":
-        st.info(f"尚未配置 {current_month[:4]} 年的资产收益计划，暂不展示计划完成情况。")
-        return
-    plan, plan_error = load_asset_return_plan(ASSET_RETURN_PLAN_PATH)
-    if plan_error:
-        st.warning(plan_error)
+    st.markdown("#### 资产收益金额完成情况")
+    plans, warnings = available_return_plans(available_snapshots(data), current_month, ASSET_RETURN_PLAN_DIR)
+    for warning in warnings:
+        st.warning(warning)
+    if not plans:
+        st.info(f"截至 {current_month}，暂无同时具备年度计划和当年数据的时点。")
         return
 
-    completion = asset_return_completion_summary(data, current_month, plan)
+    years = sorted(plans, reverse=True)
+    year = st.radio(
+        "计划年度",
+        years,
+        format_func=lambda value: f"{value} 年",
+        horizontal=True,
+        key=f"asset-return-plan-year-{years[0]}",
+    )
+    plan_date, plan = plans[year]
+    cutoff_year = current_month[:4]
+    note = f"{year} 年计划 · 数据截至 {snapshot_display_label(plan_date)}"
+    if cutoff_year not in plans:
+        note += f"。{cutoff_year} 年计划尚未就绪，当前展示 {year} 年完成情况。"
+    st.caption(note)
+    completion = asset_return_completion_summary(data, plan_date, plan)
     if completion.empty:
         st.info("当前暂无可展示的资产收益完成情况。")
         return
 
-    st.markdown("#### 资产收益金额完成情况")
     show_block_note(
-        "本模块比较非年化收益金额，不以收益率是否达标作为主判断；当前收益金额使用年初以来综合收益额，"
-        "右侧收益率图恢复上一版区间视图，点为YTD综合收益率按当前数据时点的年内已过天数年化后的结果，仅作辅助观察。"
+        "完成率按所选年度年初至上述时点的综合收益金额与全年计划计算。右图按该年度已过天数年化收益率，仅供参考。"
     )
 
     total_planned_income = float(completion["planned_income"].sum())
@@ -2453,7 +2497,7 @@ def render_asset_return_completion(data: pd.DataFrame, current_month: str) -> No
         "mapped_asset_classes": "",
     }
     table_display = pd.concat([completion, pd.DataFrame([total_row])], ignore_index=True)
-    with st.expander(f"资产收益完成情况明细（{len(table_display):,} 行）", expanded=False):
+    with st.expander(f"{year} 年资产收益完成情况明细（{len(table_display):,} 行）", expanded=False):
         st.dataframe(
             format_table(
                 table_display[
