@@ -17,7 +17,8 @@ except ImportError:  # pragma: no cover - compatibility with older Streamlit
 
 import account_review as account_review_module
 import company_stock_holdings as company_stock_holdings_module
-from stock_industry_view import render_stock_industry_concentration
+import stock_industry_concentration as stock_industry_concentration_module
+import stock_industry_view as stock_industry_view_module
 import manager_attribution as manager_attribution_module
 import strategy_books as strategy_books_module
 from manager_position_views import render_position_peer_comparison
@@ -36,6 +37,10 @@ account_review_module = importlib.reload(account_review_module)
 company_stock_holdings_module = importlib.reload(company_stock_holdings_module)
 manager_attribution_module = importlib.reload(manager_attribution_module)
 strategy_books_module = importlib.reload(strategy_books_module)
+# Refresh the aggregation before the view binds its functions on a Streamlit rerun.
+importlib.reload(stock_industry_concentration_module)
+importlib.reload(stock_industry_view_module)
+render_stock_industry_concentration = stock_industry_view_module.render_stock_industry_concentration
 
 asset_evidence = account_review_module.asset_evidence
 asset_evidence_year_open = account_review_module.asset_evidence_year_open
