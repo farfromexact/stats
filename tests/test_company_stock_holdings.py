@@ -91,6 +91,8 @@ class CompanyStockHoldingRankingTest(unittest.TestCase):
 
         first_internal = internal.iloc[0]
         first_outsourced = outsourced.iloc[0]
+        self.assertEqual(first_internal["holder_summary"], "经理甲 62.5%、经理乙 37.5%")
+        self.assertEqual(first_outsourced["holder_summary"], "华泰")
         self.assertEqual(first_internal["asset_code"], "000001.STK.SZ")
         self.assertAlmostEqual(float(first_internal["full_market_value_current"]), 8.0)
         self.assertAlmostEqual(float(first_internal["cost_basis_period"]), 7.2)
@@ -101,6 +103,25 @@ class CompanyStockHoldingRankingTest(unittest.TestCase):
         self.assertAlmostEqual(float(first_outsourced["full_market_value_current"]), 2.0)
         self.assertAlmostEqual(float(first_outsourced["outsourced_market_value_current"]), 2.0)
         self.assertAlmostEqual(float(outsourced["full_market_value_current"].sum()), 2.0)
+
+    def test_holder_summary_combines_accounts_and_orders_by_value(self):
+        source = pd.DataFrame([
+            source_row(manager="经理甲", full_market_value=2),
+            source_row(manager="经理乙", full_market_value=3),
+            source_row(manager="经理乙", account_bucket="分红一", full_market_value=5),
+            source_row(manager="鲍淼", trade_strategy="配置", full_market_value=10),
+            source_row(manager="其他", full_market_value=0),
+        ])
+        ranking = company_stock_holding_ranking(source, "2026-07-31")
+        self.assertEqual(ranking.iloc[0]["holder_summary"], "经理乙 80.0%、经理甲 20.0%")
+
+    def test_outsourced_summary_uses_trustees_even_with_source_manager(self):
+        source = pd.DataFrame([
+            source_row(mandate_type="委托华泰", full_market_value=3),
+            source_row(mandate_type="单一委外", fund_book_name="富国基金中邮1号单一资产管理计划"),
+        ])
+        ranking = company_stock_holding_ranking(source, "2026-07-31", holding_scope="委外")
+        self.assertEqual(ranking.iloc[0]["holder_summary"], "华泰 75.0%、富国基金 25.0%")
 
     def test_excludes_single_plan_duplicate_source_level(self):
         source = pd.DataFrame(

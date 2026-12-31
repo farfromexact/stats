@@ -1612,6 +1612,7 @@ def render_bar_chart(
     cost_metric: str | None = None,
     pnl_metric: str | None = None,
     exclude_tooltip_columns: set[str] | None = None,
+    text_tooltip_columns: dict[str, str] | None = None,
 ) -> None:
     normalized_label_order = [str(label) for label in label_order or []]
     if normalized_label_order:
@@ -1716,6 +1717,7 @@ def render_bar_chart(
 
     tooltips = [
         alt.Tooltip("_label:N", title=display_names_for_mode(comparison_mode).get(label_col, label_col)),
+        *(alt.Tooltip(f"{field}:N", title=name) for field, name in (text_tooltip_columns or {}).items()),
         alt.Tooltip("_value:Q", title=value_title, format=".2%" if metric in PCT_COLUMNS else ",.2f"),
     ]
     if label_col in {"asset_class", "asset_class_display"}:
@@ -2801,9 +2803,11 @@ def render_company_stock_holding_ranking(
     )
 
     ranking_chart = ranking.head(20).copy()
+    holder_title = "投资经理" if holding_scope == "委内" else "委外机构"
     st.caption(
         "图例：金色底柱为成本基准，蓝色柱为当前持仓市值，绿色/红色差额分别为期间盈利/亏损；"
-        "悬停可查看盈利金额或亏损金额。成本基准按当前市值减期间综合收益估算，"
+        f"悬停可查看{holder_title}和盈亏金额。多人或多家共同持有时，百分比为各自在当前范围内占该股持仓市值的比例。"
+        "成本基准按当前市值减期间综合收益估算，"
         "源表没有单独的历史买入成本字段。"
     )
     render_bar_chart(
@@ -2817,6 +2821,7 @@ def render_company_stock_holding_ranking(
         comparison_mode=comparison_mode,
         empty_message="当前没有可展示的股票持仓。",
         label_order=ranking_chart["stock_label"].astype(str).tolist(),
+        text_tooltip_columns={"holder_summary": holder_title},
         show_value_labels=True,
         cost_metric="cost_basis_period",
         pnl_metric="comprehensive_income_period",
@@ -2849,7 +2854,7 @@ def render_company_stock_holding_ranking(
     )
     st.download_button(
         "下载完整股票持仓排名 CSV",
-        ranking.to_csv(index=False).encode("utf-8-sig"),
+        ranking.drop(columns="holder_summary").to_csv(index=False).encode("utf-8-sig"),
         file_name=f"公司整体股票持仓排名-{current_month}-{scope_label}-{oci_label}.csv",
         mime="text/csv",
         key="company-stock-ranking-download",

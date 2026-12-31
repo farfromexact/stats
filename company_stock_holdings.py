@@ -13,7 +13,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from strategy_books import INTERNAL_MANDATE, ensure_strategy_book_columns
+from strategy_books import INTERNAL_MANDATE, OUTSOURCED_TRUSTEE_DISPLAY, ensure_strategy_book_columns
 
 
 RETURN_BASE_THRESHOLD = 0.0001
@@ -30,6 +30,7 @@ DEFAULT_INDUSTRY_MAPPING_PATH = Path(__file__).resolve().parent / "data" / "indu
 RANKING_COLUMNS = [
     "rank",
     "stock_label",
+    "holder_summary",
     "asset_name",
     "asset_code",
     "trade_code",
@@ -232,6 +233,29 @@ def _snapshot_slice(data: pd.DataFrame, snapshot_date: str) -> pd.DataFrame:
     return data[data[key].astype(str).eq(str(snapshot_date))].copy()
 
 
+def _holder_summaries(current: pd.DataFrame, holding_scope: str) -> pd.Series:
+    if holding_scope == OUTSOURCED_SCOPE:
+        holders = current["strategy_book"].map(OUTSOURCED_TRUSTEE_DISPLAY).fillna("机构待确认")
+    else:
+        holders = _text_column(current, "manager", fallback="未分配/待确认")
+
+    # Combine accounts before computing each holder's share of this stock.
+    values = current.groupby(["_security_key", holders.rename("_holder")])["full_market_value"].sum()
+    values = values.sort_values(ascending=False, kind="stable")
+
+    def describe(group: pd.Series) -> str:
+        names = group.index.get_level_values("_holder")
+        if len(group) == 1:
+            return names[0]
+        shares = group / group.sum()
+        return "、".join(
+            f"{name} {share:.1%}" if share >= 0.0005 else f"{name} <0.1%"
+            for name, share in zip(names, shares)
+        )
+
+    return values.groupby(level="_security_key").agg(describe)
+
+
 def company_stock_holding_ranking(
     data: pd.DataFrame,
     snapshot_date: str,
@@ -276,6 +300,7 @@ def company_stock_holding_ranking(
         )
         .reset_index()
     )
+    ranking["holder_summary"] = ranking["_security_key"].map(_holder_summaries(current, holding_scope))
     ranking["comprehensive_return_mtd"] = np.nan
     valid_capital = ranking["avg_capital_mtd_current"] > RETURN_BASE_THRESHOLD
     ranking.loc[valid_capital, "comprehensive_return_mtd"] = (
