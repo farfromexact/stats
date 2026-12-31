@@ -20,6 +20,8 @@ import account_review as account_review_module
 import company_stock_holdings as company_stock_holdings_module
 import stock_industry_concentration as stock_industry_concentration_module
 import stock_industry_view as stock_industry_view_module
+import qdii
+import qdii_view
 import manager_attribution as manager_attribution_module
 import strategy_books as strategy_books_module
 import manager_position_views as manager_position_views_module
@@ -43,6 +45,8 @@ strategy_books_module = importlib.reload(strategy_books_module)
 # Refresh the aggregation before the view binds its functions on a Streamlit rerun.
 importlib.reload(stock_industry_concentration_module)
 importlib.reload(stock_industry_view_module)
+importlib.reload(qdii)
+importlib.reload(qdii_view)
 render_stock_industry_concentration = stock_industry_view_module.render_stock_industry_concentration
 
 asset_evidence = account_review_module.asset_evidence
@@ -1428,6 +1432,7 @@ def sidebar_nav() -> None:
         <a class="sidebar-nav-button" href="#equity-dashboard">股票专项看板</a>
         <a class="sidebar-nav-button" href="#company-stock-holdings">公司股票持仓排名</a>
         <a class="sidebar-nav-button" href="#stock-industry-concentration">股票行业集中度</a>
+        <a class="sidebar-nav-button" href="#qdii">境外委托投资 · QDII</a>
         <a class="sidebar-nav-button" href="#strategy-book-overview">委内/委外比较</a>
         <a class="sidebar-nav-button" href="#manager-attribution">经理/受托归因</a>
         <a class="sidebar-nav-button" href="#account-overview">账户层图表/表格</a>
@@ -5306,6 +5311,11 @@ def main() -> None:
     section_anchor("stock-industry-concentration")
     st.subheader("股票行业集中度")
     render_stock_industry_concentration(data, current_month)
+
+    st.divider()
+    section_anchor("qdii")
+    st.subheader("境外委托投资 · QDII")
+    qdii_view.render_qdii(current_slice, snapshot_display_label(current_month, current_snapshot_status), comparison_mode)
 
     st.divider()
 
