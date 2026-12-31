@@ -94,8 +94,8 @@ def _ranking(positions, segment):
             term = f" · 久期 {years}"
         detail = f"{name} · {code}{term} · 占本组 {row.value / total:.2%} · " + " / ".join(holders)
         body.append(f"""
-            <details title="{detail}"><summary>
-              <span class="q-row"><span>{name}{term}</span><b>{row.value*10000:,.1f}</b>{_income(row.income)}</span>
+            <details title="{detail}"><summary class="q-row">
+              <span>{name}{term}</span><b>{row.value*10000:,.1f}</b>{_income(row.income)}
               <span class="q-bar">{''.join(pieces)}</span>
             </summary><div class="q-foot">{detail}</div></details>""")
     return '<div class="q-card">' + "".join(body) + "</div>"
