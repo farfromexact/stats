@@ -1,13 +1,31 @@
 """Streamlit view for company stock industry concentration."""
+from html import escape
+
 import plotly.graph_objects as go
 import streamlit as st
 
 from company_stock_holdings import UNMAPPED_INDUSTRY
 from stock_industry_concentration import (
-    BOOKS, SCOPES, concentration_rows, concentration_distribution, industry_stock_details,
+    BOOKS, SCOPES, concentration_rows, concentration_distribution, industry_stock_details, industry_top_holdings,
 )
 
 COLORS = dict(zip(BOOKS, ["#1c3e60", "#ae7e27", "#2d7e70", "#8c8894"]))
+
+
+def _heatmap_holdings(rows, scope, pivot):
+    top = industry_top_holdings(rows, scope).rename(columns={"_industry_code": "code"})
+    labels = {}
+    for cell, group in top.groupby(["industry", "portfolio"]):
+        lines = ["<b>主要持仓</b>　市值（万元）· 占组合股票市值"]
+        for rank, stock in enumerate(group.itertuples(index=False), 1):
+            security = escape(stock.asset_name)
+            if not stock.code.startswith("name::"):
+                security += f"（{escape(stock.code)}）"
+            share = stock.portfolio_share
+            weight = f"{share:.2%}" if share >= 0.00005 else "不足0.01%"
+            lines.append(f"{rank}. {security}　{stock.market_value * 10000:,.0f} · {weight}")
+        labels[cell] = "<br>".join(lines)
+    return [[labels.get((industry, book), "暂无持仓") for book in pivot.columns] for industry in pivot.index]
 
 
 def render_stock_industry_concentration(data, snapshot_date):
@@ -55,13 +73,16 @@ def render_stock_industry_concentration(data, snapshot_date):
     heat = go.Figure(go.Heatmap(
         z=pivot.to_numpy(), x=present_books, y=order, colorscale="Blues", zmin=0,
         text=pivot.map(lambda value: f"{value:.1%}").to_numpy(), texttemplate="%{text}",
-        hovertemplate="%{y}<br>%{x}<br>占该组合股票市值 %{z:.2%}<extra></extra>",
+        customdata=_heatmap_holdings(rows, scope, pivot),
+        hovertemplate="<b>%{y} · %{x}</b><br>占该组合股票市值 %{z:.2%}<br><br>%{customdata}<extra></extra>",
+        hoverlabel=dict(align="left", bgcolor="white", font=dict(color="#1c3e60")),
         colorbar=dict(tickformat=".0%"),
     ))
     heat.update_layout(height=max(430, len(order) * 25), margin=dict(l=5, r=10, t=70, b=10))
-    heat.update_yaxes(autorange="reversed")
+    heat.update_yaxes(autorange="reversed", automargin=True)
+    heat.update_xaxes(automargin=True)
     chart_cols[1].plotly_chart(heat, width="stretch", key="industry-concentration-heatmap")
-    st.caption("每列以该组合股票市值为分母，合计 100%；没有持仓的组合不显示。")
+    st.caption("每列以该组合股票市值为分母，合计 100%。悬停查看该组合在该行业的前 5 大持仓、市值及占组合股票市值的比例。")
 
     points = event.selection.points if event else []
     clicked = points[-1].get("y") if points else None

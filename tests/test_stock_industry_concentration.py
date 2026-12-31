@@ -2,7 +2,8 @@ import unittest
 import pandas as pd
 from tests.test_company_stock_holdings import source_row
 from company_stock_holdings import company_stock_holding_ranking
-from stock_industry_concentration import concentration_rows, concentration_distribution, industry_stock_details
+from stock_industry_concentration import concentration_rows, concentration_distribution, industry_stock_details, industry_top_holdings
+from stock_industry_view import _heatmap_holdings
 
 
 class StockIndustryConcentrationTest(unittest.TestCase):
@@ -34,6 +35,27 @@ class StockIndustryConcentrationTest(unittest.TestCase):
         self.assertAlmostEqual(detail.market_value.sum(), 16)
         self.assertAlmostEqual(detail.industry_share.sum(), 1)
         self.assertAlmostEqual(detail.selected_share.sum(), 16 / 17)
+
+    def test_top_holdings_aggregate_before_ranking_and_use_full_portfolio(self):
+        more = pd.DataFrame([
+            source_row(asset_code=f"{i:06d}.STK.SZ", asset_name=f"股票{i}", full_market_value=i)
+            for i in range(2, 7)
+        ])
+        mapping = pd.DataFrame([{"code": f"{i:06d}.SZ", "industry": "银行"} for i in range(1, 7)])
+        rows = concentration_rows(pd.concat([self.source, more], ignore_index=True), "2026-07-31", mapping)
+        top = industry_top_holdings(rows, "委内交易盘")
+        self.assertEqual(set(top.portfolio), {"委内交易盘"})
+        bank = top.loc[top.industry.eq("银行")]
+        self.assertEqual(bank.asset_name.tolist(), ["股票6", "测试股票", "股票5", "股票4", "股票3"])
+        self.assertAlmostEqual(bank.iloc[1].portfolio_share, 5 / 26)
+
+    def test_hover_follows_display_order_and_marks_empty_cells(self):
+        pivot = pd.DataFrame(index=["未分类/境外股", "银行"], columns=["委外股票", "委内交易盘"])
+        hover = _heatmap_holdings(self.rows, "公司整体", pivot)
+        self.assertEqual(hover[0][0], "暂无持仓")
+        self.assertIn("16.67%", hover[0][1])
+        self.assertIn("40,000 · 100.00%", hover[1][0])
+        self.assertIn("50,000 · 83.33%", hover[1][1])
 
     def test_missing_mapping_and_empty_scope(self):
         rows = concentration_rows(self.source, "2026-07-31", pd.DataFrame())

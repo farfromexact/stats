@@ -62,12 +62,25 @@ def concentration_distribution(rows, scope="公司整体"):
     return result[cols]
 
 
+def _stock_values(rows):
+    return rows.groupby(
+        ["industry", "portfolio", "_industry_code"], as_index=False
+    ).agg(asset_name=("_asset_name", "first"), market_value=("full_market_value", "sum"))
+
+
+def industry_top_holdings(rows, scope="公司整体", limit=5):
+    """Rank securities in each heatmap cell, using the full column as denominator."""
+    stocks = _stock_values(rows.loc[rows.portfolio.isin(SCOPES[scope])])
+    stocks["portfolio_share"] = stocks.market_value / stocks.groupby("portfolio").market_value.transform("sum")
+    ordered = stocks.sort_values(["market_value", "_industry_code"], ascending=[False, True])
+    return ordered.groupby(["industry", "portfolio"]).head(limit)
+
+
 def industry_stock_details(rows, industry, scope="公司整体"):
     selected = rows.loc[rows.portfolio.isin(SCOPES[scope])]
     total = selected.full_market_value.sum()
-    detail = selected.loc[selected.industry.eq(industry)].groupby(
-        ["_industry_code", "portfolio"], as_index=False
-    ).agg(asset_name=("_asset_name", "first"), market_value=("full_market_value", "sum"))
+    detail = _stock_values(selected.loc[selected.industry.eq(industry)]).drop(columns="industry")
+    detail = detail[["_industry_code", "portfolio", "asset_name", "market_value"]]
     detail["industry_share"] = detail.market_value / detail.market_value.sum()
     detail["selected_share"] = detail.market_value / total
     return detail.sort_values("market_value", ascending=False)
