@@ -10,8 +10,13 @@ from stock_industry_concentration import (
     BOOKS, SCOPES, concentration_rows, concentration_distribution, industry_stock_details, industry_top_holdings,
 )
 
-COLORS = dict(zip(BOOKS, [theme.NAVY, theme.BLUE_MID, theme.SERIES[1], theme.FUNDING]))
-PATTERNS = dict(zip(BOOKS, ["", "/", ".", "x"]))
+# Keep the same trace and legend color even when a filter leaves only one book.
+COLORS = {
+    "委内交易盘": theme.NAVY,
+    "委内 OCI": "#159BB5",
+    "委外股票": "#DE9712",
+    "委内其他/未识别策略": "#BB356D",
+}
 
 
 def _heatmap_holdings(rows, scope, pivot):
@@ -59,8 +64,7 @@ def render_stock_industry_concentration(data, snapshot_date):
         part = dist.loc[dist.portfolio.eq(book)].set_index("industry").reindex(order).fillna(0)
         fig.add_trace(go.Bar(
             name=book, y=order, x=part.selected_share if ratio else part.market_value,
-            orientation="h", marker_color=COLORS[book],
-            marker_pattern=dict(shape=PATTERNS[book], fillmode="overlay", fgcolor=theme.PAPER, solidity=.18),
+            orientation="h", marker_color=COLORS[book], showlegend=True,
             customdata=part[["market_value", "selected_share", "company_share", "portfolio_share"]].to_numpy(),
             hovertemplate="%{y}<br>市值 %{customdata[0]:.2f} 亿<br>占所选范围 %{customdata[1]:.2%}<br>占公司股票 %{customdata[2]:.2%}<br>占本组合 %{customdata[3]:.2%}<extra>%{fullData.name}</extra>",
         ))
@@ -86,7 +90,7 @@ def render_stock_industry_concentration(data, snapshot_date):
     heat.update_yaxes(autorange="reversed", automargin=True)
     heat.update_xaxes(automargin=True, side="top")
     chart_cols[1].plotly_chart(theme.plotly(heat), width="stretch", theme=None, key="industry-concentration-heatmap")
-    st.caption("左图颜色和纹理区分组合。右图蓝色越深，占比越高，每列按该组合股票市值计算，合计 100%。悬停查看该组合在该行业的前 5 大持仓、市值及占组合股票市值的比例。")
+    st.caption("左图用颜色区分组合，色段从左到右与图例顺序一致。右图蓝色越深，占比越高，每列按该组合股票市值计算，合计 100%。悬停查看该组合在该行业的前 5 大持仓、市值及占组合股票市值的比例。")
 
     points = event.selection.points if event else []
     clicked = points[-1].get("y") if points else None

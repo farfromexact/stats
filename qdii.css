@@ -14,10 +14,10 @@
 .qdii .q-pair>span:last-child {text-align:right}
 .qdii .q-bar {display:flex;height:26px;border-radius:2px;overflow:hidden;margin:13px 0 9px}
 .qdii .q-bar i {display:block}
-.qdii .q-bonds {background:#5d6390}
-.qdii .q-stocks {background:repeating-linear-gradient(135deg,#fff6 0 2px,transparent 2px 7px) #95647f}
-.qdii .q-funds {background:radial-gradient(#fffa 1px,transparent 1.2px) 0 0/6px 6px #383644}
-.qdii .q-cash {background:repeating-linear-gradient(0deg,#a6adb8 0 1px,#cbd0d7 1px 5px)}
+.qdii .q-bonds {background:#493899}
+.qdii .q-stocks {background:#e5aa16}
+.qdii .q-funds {background:#c53570}
+.qdii .q-cash {background:#13a5bc}
 .qdii .q-legend {display:grid;grid-template-columns:1fr 1fr;gap:6px 16px;font-size:13px}
 .qdii .q-legend div {flex-wrap:nowrap;white-space:nowrap}
 .qdii .q-legend b {margin-left:auto}
