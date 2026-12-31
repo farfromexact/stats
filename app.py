@@ -1,6 +1,7 @@
 import hmac
 import importlib
 import os
+import textwrap
 from html import escape
 from pathlib import Path
 
@@ -4393,6 +4394,10 @@ def render_manager_holding_treemap(
     else:
         st.caption("面积代表当前市值，百分比为正市值持仓占比；暂无上一月末正式版，因此不显示仓位变化标记。")
 
+    show_duration = "duration_market_value" in holdings
+    if show_duration:
+        st.caption("重仓券直接标注久期（年）。合并持仓按有效久期对应的正全价市值加权，悬停可查看覆盖率。缺失或非正久期显示为“—”。")
+
     palette = [
         "#1B3A5C",
         "#2F7A6B",
@@ -4415,6 +4420,7 @@ def render_manager_holding_treemap(
     class_summary = (
         holdings.groupby("asset_class", dropna=False)
         .agg(
+            **(manager_attribution_module.DURATION_AGG if show_duration else {}),
             full_market_value=("full_market_value", "sum"),
             market_value_share=("market_value_share", "sum"),
             prior_full_market_value=("prior_full_market_value", "sum"),
@@ -4445,6 +4451,7 @@ def render_manager_holding_treemap(
     )
 
     labels: list[str] = []
+    tile_labels: list[str] = []
     node_ids: list[str] = []
     parents: list[str] = []
     values: list[float] = []
@@ -4453,6 +4460,7 @@ def render_manager_holding_treemap(
 
     def add_node(
         *,
+        row: pd.Series,
         label: str,
         node_id: str,
         parent: str,
@@ -4502,12 +4510,27 @@ def render_manager_holding_treemap(
                 change_description,
             ]
         )
+        if show_duration:
+            tile_labels.append(
+                "<br>".join(textwrap.wrap(label, width=6))
+                if row.get("holding_kind") == "单项资产" and len(label) > 8 else label
+            )
+            covered = row["duration_market_value"]
+            coverage = covered / row["positive_market_value"]
+            years = f"{row['duration_weighted_sum'] / covered:.2f}年" if covered > 0 else "—"
+            title = "久期" if row.get("holding_kind") == "单项资产" else "加权久期"
+            line = f"{title} {years}"
+            hover_data[-1].extend([
+                f"<br>{line}" if parent else "",
+                f"<b>{line}</b><br>久期市值覆盖率：{pct(coverage)}<br>",
+            ])
 
     for class_index, class_row in class_summary.iterrows():
         asset_class = str(class_row["asset_class"])
         class_id = f"asset-class-{class_index}"
         class_count = int(class_row["holding_count"])
         add_node(
+            row=class_row,
             label=asset_class,
             node_id=class_id,
             parent="",
@@ -4526,6 +4549,7 @@ def render_manager_holding_treemap(
             holding_count = int(holding["holding_count"])
             note = "单项资产" if holding["holding_kind"] == "单项资产" else f"合并 {holding_count:,} 项长尾持仓"
             add_node(
+                row=holding,
                 label=str(holding["holding_label"]),
                 node_id=f"holding-{class_index}-{holding_index}",
                 parent=class_id,
@@ -4540,6 +4564,10 @@ def render_manager_holding_treemap(
                 note=note,
             )
 
+    tile_template = "<b>%{label}</b><br>%{customdata[2]} %{customdata[6]}"
+    if show_duration:
+        tile_template = "<b>%{text}</b><br>%{customdata[2]} %{customdata[6]}%{customdata[10]}"
+    duration_hover = "%{customdata[11]}" if show_duration else ""
     figure = go.Figure(
         go.Treemap(
             labels=labels,
@@ -4549,12 +4577,14 @@ def render_manager_holding_treemap(
             branchvalues="total",
             customdata=hover_data,
             marker={"colors": colors, "line": {"color": "#FFFBF3", "width": 2}},
-            texttemplate="<b>%{label}</b><br>%{customdata[2]} %{customdata[6]}",
+            text=tile_labels if show_duration else None,
+            texttemplate=tile_template,
             hovertemplate=(
                 "<b>%{label}</b><br>"
                 "投资品种：%{customdata[0]}<br>"
                 "当前市值：%{customdata[1]}<br>"
                 "正市值持仓占比：%{customdata[2]}<br>"
+                f"{duration_hover}"
                 f"{period_label} 综合收益：%{{customdata[3]}}<br>"
                 f"{period_label} 综合收益率：%{{customdata[4]}}<br>"
                 "上月末时点：%{customdata[7]}<br>"
@@ -4568,11 +4598,11 @@ def render_manager_holding_treemap(
         )
     )
     figure.update_layout(
-        height=520,
+        height=600 if show_duration else 520,
         margin={"t": 8, "r": 8, "b": 8, "l": 8},
         paper_bgcolor="rgba(0,0,0,0)",
         font={"family": "Microsoft YaHei, Arial, sans-serif", "color": "#FFFFFF", "size": 13},
-        uniformtext={"minsize": 10, "mode": "hide"},
+        uniformtext=None if show_duration else {"minsize": 10, "mode": "hide"},
     )
     st.plotly_chart(
         figure,

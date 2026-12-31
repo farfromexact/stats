@@ -589,11 +589,21 @@ def manager_asset_class_attribution(
     return summary.sort_values("full_market_value", ascending=False).reset_index(drop=True)
 
 
+# Keep additive components through the account, security and long-tail rollups.
+DURATION_AGG = {
+    "duration_weighted_sum": ("duration_weighted_sum", "sum"),
+    "duration_market_value": ("duration_market_value", "sum"),
+    "positive_market_value": ("positive_market_value", "sum"),
+}
+
+
 def manager_asset_detail(
     data: pd.DataFrame,
     snapshot_date: str,
     board: str,
     entity_id: str,
+    *,
+    include_duration: bool = False,
 ) -> pd.DataFrame:
     working = _ensure_attribution_rows(data)
     current = _exact_snapshot(working, snapshot_date)
@@ -614,6 +624,7 @@ def manager_asset_detail(
         return pd.DataFrame(
             columns=[
                 *group_cols,
+                *(DURATION_AGG if include_duration else []),
                 "full_market_value",
                 "comprehensive_income_mtd",
                 "comprehensive_income_ytd",
@@ -624,9 +635,17 @@ def manager_asset_detail(
                 "source_rows",
             ]
         )
+    if include_duration:
+        duration = pd.to_numeric(current.get("duration", pd.Series(np.nan, index=current.index)), errors="coerce")
+        positive = current["full_market_value"].clip(lower=0)
+        valid = duration.gt(0) & np.isfinite(duration)
+        current["positive_market_value"] = positive
+        current["duration_market_value"] = positive.where(valid, 0.0)
+        current["duration_weighted_sum"] = positive * duration.where(valid, 0.0)
     detail = (
         current.groupby(group_cols, dropna=False)
         .agg(
+            **(DURATION_AGG if include_duration else {}),
             full_market_value=("full_market_value", "sum"),
             comprehensive_income_mtd=("comprehensive_income_mtd", "sum"),
             comprehensive_income_ytd=("comprehensive_income_ytd", "sum"),
@@ -648,8 +667,10 @@ def manager_asset_detail(
 
 
 def _holding_snapshot_summary(detail: pd.DataFrame) -> pd.DataFrame:
+    duration_agg = DURATION_AGG if "duration_market_value" in detail else {}
     columns = [
         "_holding_identity",
+        *duration_agg,
         "account_bucket",
         "asset_code",
         "trade_code",
@@ -699,6 +720,7 @@ def _holding_snapshot_summary(detail: pd.DataFrame) -> pd.DataFrame:
     return (
         working.groupby("_holding_identity", dropna=False)
         .agg(
+            **duration_agg,
             account_bucket=("account_bucket", "first"),
             asset_code=("asset_code", "first"),
             trade_code=("trade_code", "first"),
@@ -724,7 +746,7 @@ def _manager_holding_change_rows(
 ) -> pd.DataFrame:
     """Match current and prior holdings while retaining prior-only exits."""
     current = _holding_snapshot_summary(
-        manager_asset_detail(data, snapshot_date, board, entity_id)
+        manager_asset_detail(data, snapshot_date, board, entity_id, include_duration=board == ATTRIBUTION_BOARD_FIXED)
     )
     prior_available = bool(prior_snapshot_date)
     if not prior_available:
@@ -876,11 +898,13 @@ def manager_holding_map(
     prior_snapshot_date: str | None = None,
 ) -> pd.DataFrame:
     """Return treemap holdings with estimated changes from the prior month-end snapshot."""
+    duration_agg = DURATION_AGG if board == ATTRIBUTION_BOARD_FIXED else {}
     output_columns = [
         "asset_class",
         "holding_label",
         "holding_kind",
         "holding_count",
+        *duration_agg,
         "full_market_value",
         "market_value_share",
         "prior_snapshot_date",
@@ -925,6 +949,7 @@ def manager_holding_map(
         tail_summary = (
             tail.groupby("asset_class", dropna=False)
             .agg(
+                **duration_agg,
                 full_market_value=("full_market_value", "sum"),
                 prior_full_market_value=("prior_full_market_value", "sum"),
                 full_market_value_delta=("full_market_value_delta", "sum"),
