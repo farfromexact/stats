@@ -2,6 +2,8 @@
 .qdii .q-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,285px),1fr));gap:12px}
 .qdii .q-card {container-type:inline-size;border:1px solid #ded6c8;background:#fffefa;border-radius:7px;padding:15px 17px;min-width:0}
 .qdii .q-summary {border-top-width:6px}
+/* Keep the content aligned with the total card as the trustee border thickens. */
+.qdii .q-summary:has(.q-dot) {border-top-width:12px;padding-top:9px}
 .qdii .q-dot {display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:7px;vertical-align:middle}
 .qdii .q-head,.qdii .q-pair,.qdii .q-legend div,.qdii .q-strip {display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
 .qdii .q-head strong {font-size:17px}
