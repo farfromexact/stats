@@ -20,6 +20,7 @@ import account_review as account_review_module
 import company_stock_holdings as company_stock_holdings_module
 import stock_industry_concentration as stock_industry_concentration_module
 import stock_industry_view as stock_industry_view_module
+import portfolio_theme as theme
 import qdii
 import qdii_view
 import manager_attribution as manager_attribution_module
@@ -39,6 +40,7 @@ from portfolio_data import (
 account_review_module = importlib.reload(account_review_module)
 company_stock_holdings_module = importlib.reload(company_stock_holdings_module)
 manager_attribution_module = importlib.reload(manager_attribution_module)
+importlib.reload(theme)
 importlib.reload(manager_position_views_module)
 render_position_peer_comparison = manager_position_views_module.render_position_peer_comparison
 strategy_books_module = importlib.reload(strategy_books_module)
@@ -93,22 +95,6 @@ ASSET_RETURN_PLAN_DIR = DATA_DIR.parent
 MAINTENANCE_MESSAGE = "多事之秋，我们秋天再见"
 MAINTENANCE_SUBMESSAGE = "如有需要微信找我"
 CHART_EPSILON = 1e-9
-# Columbia / BioShock Infinite palette: sky navy, brass, parchment, refined crimson.
-POSITIVE_COLOR = "#1B3A5C"
-NEGATIVE_COLOR = "#8C3A3A"
-NEUTRAL_COLOR = "#8BA9BF"
-FUNDING_COLOR = "#6E7F92"
-HEATMAP_NEUTRAL_COLOR = "#F7F1E3"
-HEATMAP_POSITIVE_LIGHT = "#B7D0E4"
-HEATMAP_NEGATIVE_LIGHT = "#E3B6B0"
-MANAGER_ATTRIBUTION_COLORS = [
-    "#1B3A5C",
-    "#2F7A6B",
-    "#C08A2D",
-    "#7B5EA7",
-    "#3F7CAC",
-    "#8C3A3A",
-]
 MANAGER_ATTRIBUTION_MAX_COMPARISONS = 5
 MANAGER_ATTRIBUTION_PERIODS = {
     YEAR_TO_DATE_MODE: {
@@ -149,530 +135,7 @@ st.set_page_config(page_title="组合管理账户复盘 · Columbia", layout="wi
 
 
 def apply_columbia_theme() -> None:
-    """Apply a restrained Columbia-inspired shell around the operating dashboard."""
-    st.html(
-        """
-        <style>
-        :root {
-            --columbia-ink: #1C2433;
-            --columbia-navy: #1B3A5C;
-            --columbia-sky: #6FA8C9;
-            --columbia-sky-soft: #A8D0E4;
-            --columbia-brass: #C9A84C;
-            --columbia-brass-deep: #A8882E;
-            --columbia-brass-soft: #E8D48B;
-            --columbia-parchment: #F7F1E3;
-            --columbia-cream: #FFFBF3;
-            --columbia-border: #D9CDB5;
-            --columbia-muted: #5C6B7A;
-            --columbia-crimson: #8C3A3A;
-            --columbia-foam: #FBF6EC;
-            --rat-internal: #3D6F9A;
-            --rat-external: #2F7A6B;
-        }
-
-        html, body, [class*="css"] {
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
-        }
-
-        .stApp {
-            background: #F4F3EE;
-            color: var(--columbia-ink);
-        }
-
-        .stApp::before {
-            display: none;
-        }
-
-        section.main > div {
-            position: relative;
-            z-index: 1;
-        }
-
-        section[data-testid="stSidebar"] {
-            background:
-                linear-gradient(180deg, #142844 0%, #1B3A5C 42%, #0F1F33 100%);
-            border-right: 1px solid rgba(201, 168, 76, 0.35);
-        }
-
-        section[data-testid="stSidebar"] * {
-            color: var(--columbia-foam);
-        }
-
-        section[data-testid="stSidebar"] div[data-baseweb="select"] * {
-            color: var(--columbia-ink);
-        }
-
-        section[data-testid="stSidebar"] div[data-baseweb="select"] {
-            background: var(--columbia-cream);
-            border-radius: 4px;
-            border: 1px solid rgba(201, 168, 76, 0.45);
-        }
-
-        section[data-testid="stSidebar"] input {
-            color: var(--columbia-ink);
-            background: var(--columbia-cream);
-        }
-
-        section[data-testid="stSidebar"] code,
-        section[data-testid="stSidebar"] pre,
-        section[data-testid="stSidebar"] kbd {
-            color: var(--columbia-ink) !important;
-            background: var(--columbia-cream) !important;
-            border: 1px solid rgba(201, 168, 76, 0.45);
-            border-radius: 4px;
-            white-space: normal;
-            overflow-wrap: anywhere;
-        }
-
-        section[data-testid="stSidebar"] p,
-        section[data-testid="stSidebar"] label,
-        section[data-testid="stSidebar"] span {
-            color: var(--columbia-foam);
-        }
-
-        section[data-testid="stSidebar"] h1,
-        section[data-testid="stSidebar"] h2,
-        section[data-testid="stSidebar"] h3 {
-            color: var(--columbia-brass-soft) !important;
-            font-family: inherit;
-            letter-spacing: 0;
-            border-bottom: none !important;
-        }
-
-        h1, h2, h3 {
-            color: var(--columbia-navy);
-            font-family: inherit;
-            letter-spacing: 0;
-            font-weight: 700;
-        }
-
-        h1 {
-            border-bottom: 2px solid var(--columbia-sky-soft);
-            padding-bottom: 0.38rem;
-        }
-
-        h2 {
-            border-left: 3px solid var(--columbia-brass);
-            padding-left: 0.65rem;
-            margin-top: 0.4rem;
-        }
-
-        h3 {
-            color: #2A4A6B;
-        }
-
-        div[data-testid="stMetric"] {
-            background: rgba(255, 255, 255, 0.78);
-            border: 1px solid var(--columbia-border);
-            border-radius: 6px;
-            padding: 0.85rem 1rem;
-            box-shadow: 0 2px 10px rgba(27, 58, 92, 0.05);
-        }
-
-        div[data-testid="stMetric"] label {
-            color: var(--columbia-navy);
-            font-family: inherit;
-            letter-spacing: 0;
-        }
-
-        div[data-testid="stMetricValue"] {
-            color: var(--columbia-ink);
-        }
-
-        .hero-banner {
-            margin: 0.15rem 0 0.9rem 0;
-            padding: 0.25rem 0 0.72rem 0.85rem;
-            background: transparent;
-            border: none;
-            border-left: 3px solid var(--columbia-brass);
-        }
-
-        .hero-banner::before,
-        .hero-banner::after {
-            display: none;
-        }
-
-        .hero-banner::before { left: 0.7rem; }
-        .hero-banner::after { right: 0.7rem; }
-
-        .hero-kicker {
-            font-family: inherit;
-            font-size: 0.72rem;
-            letter-spacing: 0.12em;
-            text-transform: uppercase;
-            color: var(--columbia-brass-deep);
-            margin-bottom: 0.2rem;
-            text-align: left;
-        }
-
-        .hero-title {
-            font-family: inherit;
-            font-size: 1.8rem;
-            font-weight: 700;
-            color: var(--columbia-navy);
-            text-align: left;
-            letter-spacing: 0;
-            line-height: 1.25;
-            margin: 0;
-        }
-
-        .hero-subtitle {
-            margin-top: 0.28rem;
-            text-align: left;
-            color: var(--columbia-muted);
-            font-size: 0.9rem;
-            line-height: 1.4;
-        }
-
-        .filter-pills {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 0.5rem;
-            margin: 0.55rem 0 1rem 0;
-        }
-
-        .filter-pill {
-            display: inline-flex;
-            align-items: center;
-            gap: 0.35rem;
-            padding: 0.34rem 0.62rem;
-            background: rgba(255, 255, 255, 0.72);
-            border: 1px solid var(--columbia-border);
-            border-radius: 5px;
-            color: var(--columbia-ink);
-            font-size: 0.86rem;
-            line-height: 1.25;
-        }
-
-        .filter-pill span {
-            color: var(--columbia-muted);
-            font-weight: 700;
-            font-family: inherit;
-            font-size: 0.78rem;
-            letter-spacing: 0;
-        }
-
-        .kpi-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(176px, 1fr));
-            gap: 0.85rem;
-            margin: 0.65rem 0 0.85rem 0;
-        }
-
-        .kpi-grid.kpi-grid-attribution {
-            grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-        }
-
-        .kpi-card {
-            min-height: 96px;
-            background: rgba(255, 255, 255, 0.8);
-            border: 1px solid var(--columbia-border);
-            border-left: 4px solid var(--columbia-brass);
-            border-radius: 6px;
-            padding: 0.82rem 0.95rem;
-            box-shadow: 0 2px 10px rgba(27, 58, 92, 0.05);
-            transition: border-color 0.15s ease, box-shadow 0.15s ease;
-        }
-
-        .kpi-card:hover {
-            border-color: rgba(201, 168, 76, 0.65);
-            box-shadow: 0 6px 18px rgba(27, 58, 92, 0.09);
-        }
-
-        .kpi-card.kpi-card-internal {
-            background: linear-gradient(180deg, rgba(61, 111, 154, 0.14) 0%, rgba(61, 111, 154, 0.06) 100%);
-            border-color: rgba(61, 111, 154, 0.35);
-            border-left-color: var(--rat-internal);
-        }
-
-        .kpi-card.kpi-card-external {
-            background: linear-gradient(180deg, rgba(47, 122, 107, 0.14) 0%, rgba(47, 122, 107, 0.06) 100%);
-            border-color: rgba(47, 122, 107, 0.34);
-            border-left-color: var(--rat-external);
-        }
-
-        .kpi-card.kpi-card-positive {
-            background: linear-gradient(180deg, rgba(47, 122, 107, 0.13) 0%, rgba(47, 122, 107, 0.04) 100%);
-            border-color: rgba(47, 122, 107, 0.32);
-            border-left-color: #2F7A6B;
-        }
-
-        .kpi-card.kpi-card-negative {
-            background: linear-gradient(180deg, rgba(140, 58, 58, 0.12) 0%, rgba(140, 58, 58, 0.035) 100%);
-            border-color: rgba(140, 58, 58, 0.28);
-            border-left-color: var(--columbia-crimson);
-        }
-
-        .kpi-label {
-            color: var(--columbia-navy);
-            font-size: 0.8rem;
-            font-weight: 600;
-            font-family: inherit;
-            letter-spacing: 0;
-            line-height: 1.3;
-            margin-bottom: 0.45rem;
-        }
-
-        .kpi-value {
-            color: var(--columbia-ink);
-            font-size: 1.58rem;
-            font-weight: 700;
-            font-family: inherit;
-            line-height: 1.16;
-            overflow-wrap: anywhere;
-        }
-
-        .kpi-delta {
-            display: inline-block;
-            margin-top: 0.45rem;
-            color: #1F6B4A;
-            background: rgba(31, 107, 74, 0.1);
-            border-radius: 999px;
-            padding: 0.12rem 0.48rem;
-            font-size: 0.82rem;
-            font-weight: 700;
-        }
-
-        .kpi-delta.kpi-delta-positive {
-            color: var(--columbia-navy);
-            background: rgba(111, 168, 201, 0.2);
-        }
-
-        .kpi-delta.kpi-delta-negative {
-            color: var(--columbia-crimson);
-            background: rgba(140, 58, 58, 0.12);
-        }
-
-        .attribution-coverage {
-            margin: 0.45rem 0 0.9rem 0;
-            padding: 0.75rem 0.9rem 0.7rem 0.9rem;
-            background: rgba(255, 255, 255, 0.68);
-            border: 1px solid var(--columbia-border);
-            border-radius: 6px;
-        }
-
-        .attribution-coverage-head {
-            display: flex;
-            justify-content: space-between;
-            gap: 1rem;
-            color: var(--columbia-navy);
-            font-size: 0.86rem;
-            font-weight: 700;
-        }
-
-        .attribution-coverage-head strong {
-            font-size: 1rem;
-        }
-
-        .attribution-coverage-track {
-            height: 6px;
-            margin: 0.55rem 0 0.5rem 0;
-            overflow: hidden;
-            background: rgba(140, 58, 58, 0.14);
-            border-radius: 999px;
-        }
-
-        .attribution-coverage-fill {
-            height: 100%;
-            background: linear-gradient(90deg, #2F7A6B 0%, #6FA8C9 100%);
-            border-radius: inherit;
-        }
-
-        .attribution-coverage-meta {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 0.35rem 1rem;
-            color: var(--columbia-muted);
-            font-size: 0.78rem;
-            line-height: 1.45;
-        }
-
-        .decision-summary {
-            margin: 0.35rem 0 0.75rem 0;
-            padding: 0.35rem 0 0.35rem 0.85rem;
-            color: var(--columbia-ink);
-            font-size: 1.02rem;
-            line-height: 1.7;
-            font-family: inherit;
-            background: transparent;
-            border-left: 2px solid var(--columbia-brass);
-            border-radius: 0;
-        }
-
-        .action-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-            gap: 0.75rem;
-            margin: 0.8rem 0 1rem 0;
-        }
-
-        .action-card {
-            display: block;
-            min-height: 96px;
-            background: rgba(255, 255, 255, 0.8);
-            border: 1px solid var(--columbia-border);
-            border-radius: 6px;
-            padding: 0.85rem 0.9rem;
-            color: var(--columbia-ink) !important;
-            text-decoration: none;
-            box-shadow: 0 3px 12px rgba(27, 58, 92, 0.05);
-            transition: transform 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
-        }
-
-        .action-card,
-        .action-card * {
-            text-decoration: none !important;
-        }
-
-        .action-card:hover {
-            border-color: var(--columbia-brass);
-            box-shadow: 0 8px 20px rgba(27, 58, 92, 0.1);
-            transform: translateY(-1px);
-            text-decoration: none;
-        }
-
-        .action-title {
-            color: var(--columbia-navy);
-            font-family: inherit;
-            font-weight: 700;
-            letter-spacing: 0;
-            margin-bottom: 0.32rem;
-        }
-
-        .action-copy {
-            color: var(--columbia-muted);
-            font-size: 0.88rem;
-            line-height: 1.45;
-        }
-
-        .quality-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(142px, 1fr));
-            gap: 0.55rem;
-            margin: 0.8rem 0 0.6rem 0;
-        }
-
-        .quality-card {
-            background: rgba(255, 255, 255, 0.78);
-            border: 1px solid var(--columbia-border);
-            border-radius: 6px;
-            padding: 0.65rem 0.75rem;
-        }
-
-        .quality-card.hot {
-            border-color: var(--columbia-brass-deep);
-            background: linear-gradient(180deg, #FFF6E0 0%, #F8E8C4 100%);
-            box-shadow: inset 0 0 0 1px rgba(201, 168, 76, 0.25);
-        }
-
-        .quality-label {
-            color: var(--columbia-muted);
-            font-size: 0.78rem;
-            font-weight: 700;
-            font-family: inherit;
-            letter-spacing: 0;
-            margin-bottom: 0.2rem;
-        }
-
-        .quality-value {
-            color: var(--columbia-ink);
-            font-size: 1.35rem;
-            font-weight: 700;
-            font-family: inherit;
-            line-height: 1.12;
-        }
-
-        div[data-testid="stAlert"] {
-            border-radius: 6px;
-            border-color: rgba(201, 168, 76, 0.55);
-            background: rgba(255, 251, 243, 0.85);
-        }
-
-        .stButton > button {
-            background: var(--columbia-navy);
-            color: var(--columbia-foam);
-            border: 1px solid var(--columbia-navy);
-            border-radius: 4px;
-            font-family: inherit;
-            letter-spacing: 0;
-            font-weight: 600;
-            box-shadow: none;
-        }
-
-        .stButton > button:hover {
-            background: linear-gradient(180deg, #3A5F88 0%, #243F63 100%);
-            color: #FFF8E7;
-            border-color: var(--columbia-brass);
-        }
-
-        .stButton > button:focus {
-            box-shadow: 0 0 0 2px rgba(201, 168, 76, 0.35);
-        }
-
-        .sidebar-nav-button {
-            display: block;
-            width: 100%;
-            margin: 0.32rem 0;
-            padding: 0.45rem 0.7rem;
-            background: rgba(168, 208, 228, 0.1);
-            color: var(--columbia-foam) !important;
-            border: 1px solid rgba(201, 168, 76, 0.22);
-            border-left: 2px solid rgba(201, 168, 76, 0.55);
-            border-radius: 4px;
-            text-decoration: none;
-            font-weight: 600;
-            font-size: 0.88rem;
-            transition: background 0.12s ease, border-color 0.12s ease;
-        }
-
-        .sidebar-nav-button:hover {
-            background: rgba(201, 168, 76, 0.18);
-            border-color: rgba(201, 168, 76, 0.5);
-            color: #FFF8E7 !important;
-            text-decoration: none;
-        }
-
-        .sidebar-nav-title {
-            margin: 1rem 0 0.45rem 0;
-            color: var(--columbia-brass-soft) !important;
-            font-family: inherit;
-            font-weight: 600;
-            letter-spacing: 0;
-            text-transform: none;
-            font-size: 0.78rem;
-            opacity: 0.95;
-        }
-
-        div[data-testid="stDataFrame"] {
-            border: 1px solid var(--columbia-border);
-            border-radius: 6px;
-            overflow: hidden;
-            background: var(--columbia-cream);
-            box-shadow: 0 3px 12px rgba(27, 58, 92, 0.04);
-        }
-
-        div[data-testid="stVegaLiteChart"] {
-            background: rgba(255, 255, 255, 0.76);
-            border: 1px solid var(--columbia-border);
-            border-radius: 6px;
-            padding: 0.45rem;
-            box-shadow: 0 3px 12px rgba(27, 58, 92, 0.04);
-        }
-
-        div[data-testid="stCaptionContainer"] {
-            color: var(--columbia-muted);
-            font-family: inherit;
-        }
-
-        hr {
-            border-color: var(--columbia-border);
-            background: none;
-        }
-
-        </style>
-        """,
-    )
+    st.html(f"<style>{theme.stylesheet()}</style>")
 
 
 def render_hero_banner(title: str, subtitle: str, kicker: str = "Columbia · Portfolio Review") -> None:
@@ -729,19 +192,19 @@ def render_maintenance_page() -> None:
             padding-top: 24vh;
         }}
         .maintenance-message {{
-            color: var(--columbia-navy, #1B3A5C);
+            color: var(--pf-navy);
             font-family: inherit;
             font-size: clamp(2.4rem, 6.5vw, 5.5rem);
             font-weight: 700;
             line-height: 1.2;
             text-align: center;
             letter-spacing: 0;
-            border-bottom: 2px solid var(--columbia-brass, #C9A84C);
+            border-bottom: 2px solid var(--pf-line);
             padding-bottom: 0.55rem;
         }}
         .maintenance-submessage {{
             margin-top: 1.35rem;
-            color: var(--columbia-brass-deep, #A8882E);
+            color: var(--pf-muted);
             font-family: inherit;
             font-size: clamp(1.15rem, 2.3vw, 1.9rem);
             font-weight: 600;
@@ -1126,15 +589,19 @@ def format_table(frame: pd.DataFrame, precision: str = "display", comparison_mod
     for source_col, display_col in display_names.items():
         if display_col not in display.columns:
             continue
+        sign = "+" if source_col in theme.RETURN_FIELDS and source_col != "loss_amount_period" else ""
         if source_col in AMOUNT_COLUMNS:
-            formatters[display_col] = f"{{:,.{amount_decimals}f}}"
+            formatters[display_col] = f"{{:{sign},.{amount_decimals}f}}"
         elif source_col in PCT_COLUMNS:
-            formatters[display_col] = "{:.2%}"
+            formatters[display_col] = f"{{:{sign}.2%}}"
         elif source_col in DURATION_COLUMNS:
             formatters[display_col] = "{:,.2f}"
         elif source_col in COUNT_COLUMNS:
             formatters[display_col] = "{:,.0f}"
-    return display.style.format(formatters, na_rep="—")
+    returns = [display_names.get(c, c) for c in frame if c in theme.RETURN_FIELDS]
+    return theme.style_table(
+        display.style.format(formatters, na_rep="—"), returns, losses=[display_names["loss_amount_period"]]
+    )
 
 
 def amount(value: float) -> str:
@@ -1181,7 +648,11 @@ def render_filter_pills(
         f'<div class="filter-pill"><span>{html_text(label)}</span>{html_text(value)}</div>'
         for label, value in items
     )
-    st.markdown(f'<div class="filter-pills">{pills}</div>', unsafe_allow_html=True)
+    key = (
+        '<div class="reading-key"><span><b class="up">+</b>正收益</span>'
+        '<span><b class="down">−</b>负收益</span><span><b class="absent">—</b>无数据</span></div>'
+    )
+    st.markdown(f'<div class="filter-pills">{pills}{key}</div>', unsafe_allow_html=True)
 
 
 def render_kpi_grid(
@@ -1191,10 +662,9 @@ def render_kpi_grid(
     cards = []
     for item in items:
         delta = item.get("delta", "")
-        tone = item.get("tone", "")
+        tone = "missing" if item["value"] == "—" else item.get("tone", "")
         tone_class = {
-            "internal": "kpi-card-internal",
-            "external": "kpi-card-external",
+            "missing": "kpi-card-missing",
             "positive": "kpi-card-positive",
             "negative": "kpi-card-negative",
         }.get(tone, "")
@@ -1520,9 +990,7 @@ def auto_summary(
 
 
 def render_quality_bar(quality: dict[str, int]) -> None:
-    cols = st.columns(4)
-    for col, (name, count) in zip(cols, quality.items()):
-        col.metric(name, f"{count:,}")
+    render_quality_signal(quality)
     st.caption(
         "质量提示：未分配经理、缺省分类、异常收益率和负收益资产用于提示阅读风险，不代表数据错误；需要结合对应模块的资产明细进一步核对。"
     )
@@ -1647,8 +1115,12 @@ def render_bar_chart(
     chart_data = chart_data.copy()
     chart_data["_label"] = chart_data[label_col].astype(str)
     chart_data["_value"] = _numeric_series(chart_data, metric)
-    chart_data["_value_label"] = chart_data["_value"].map(
-        lambda value: f"{value:.2%}" if metric in PCT_COLUMNS else f"{value:,.2f}"
+    chart_data["_observed"] = pd.to_numeric(chart_data[metric], errors="coerce")
+    is_return = metric in theme.RETURN_FIELDS
+    is_change = metric.endswith("_delta")
+    pattern = ("+" if is_return or is_change else "") + (".2%" if metric in PCT_COLUMNS else ",.2f")
+    chart_data["_value_label"] = chart_data["_observed"].map(
+        lambda value: format(value, pattern) if pd.notna(value) else "—"
     )
     tooltip_exclude_columns = exclude_tooltip_columns or set()
     if cost_metric and cost_metric in chart_data.columns:
@@ -1668,6 +1140,10 @@ def render_bar_chart(
             )
         else:
             chart_data["_delta_group"] = "无期间盈亏"
+        # A loss segment extends beyond current value to cost. Keep its label off the fill.
+        chart_data["_bar_label"] = chart_data["_value_label"] + chart_data["_delta_group"].map(
+            {"盈利": "  盈", "亏损": "  亏", "无期间盈亏": ""}
+        )
     else:
         chart_data["_bar_end"] = chart_data["_value"]
     chart_data["_is_funding_asset_class"] = False
@@ -1677,21 +1153,12 @@ def render_bar_chart(
         chart_data["_color_note"] = np.where(
             chart_data["_is_funding_asset_class"],
             "回购/融资科目：使用中性颜色",
-            "按指标正负染色",
+            "按收益正负着色" if is_return else "蓝色表示规模，正负号表示增减",
         )
-    chart_data["_bar_color_group"] = np.select(
-        [
-            chart_data["_is_funding_asset_class"],
-            chart_data["_value"] >= 0,
-        ],
-        [
-            "回购/融资",
-            "正向",
-        ],
-        default="负向",
-    )
-    color_domain = ["正向", "负向", "回购/融资"]
-    color_range = [POSITIVE_COLOR, NEGATIVE_COLOR, FUNDING_COLOR]
+    if is_return or is_change:
+        bar_color = theme.signed_color("_observed", changes=is_change, funding=True)
+    else:
+        bar_color = alt.Color("_observed:Q", scale=alt.Scale(range=[theme.BLUE_MID, theme.NAVY]), legend=None)
     if threshold_color_value is not None:
         threshold = float(threshold_color_value)
         chart_data["_cost_rate_note"] = np.select(
@@ -1707,21 +1174,7 @@ def render_bar_chart(
             ],
             default="低于成本率",
         )
-        chart_data["_bar_color_group"] = np.select(
-            [
-                chart_data["_is_funding_asset_class"],
-                chart_data["_value"] < 0,
-                chart_data["_value"] >= threshold,
-            ],
-            [
-                "回购/融资",
-                "负向",
-                "超过成本率",
-            ],
-            default="未超过成本率",
-        )
-        color_domain = ["超过成本率", "未超过成本率", "负向", "回购/融资"]
-        color_range = [POSITIVE_COLOR, NEUTRAL_COLOR, NEGATIVE_COLOR, FUNDING_COLOR]
+        chart_data.loc[chart_data["_observed"].isna(), "_cost_rate_note"] = "无数据"
     if normalized_label_order:
         chart_data = chart_data.sort_values("_forced_order")
     else:
@@ -1731,7 +1184,7 @@ def render_bar_chart(
     tooltips = [
         alt.Tooltip("_label:N", title=display_names_for_mode(comparison_mode).get(label_col, label_col)),
         *(alt.Tooltip(f"{field}:N", title=name) for field, name in (text_tooltip_columns or {}).items()),
-        alt.Tooltip("_value:Q", title=value_title, format=".2%" if metric in PCT_COLUMNS else ",.2f"),
+        alt.Tooltip("_value_label:N", title=value_title),
     ]
     if label_col in {"asset_class", "asset_class_display"}:
         tooltips.append(alt.Tooltip("_color_note:N", title="颜色口径"))
@@ -1786,14 +1239,12 @@ def render_bar_chart(
                     continue
         min_domain = min(domain_values)
         max_domain = max(domain_values)
-        span = max(max_domain - min_domain, max(abs(min_domain), abs(max_domain), 1.0) * 0.1)
-        padding = span * 0.08
-        if min_domain >= 0:
-            x_encoding["scale"] = alt.Scale(domain=[0, max_domain + padding])
-        elif max_domain <= 0:
-            x_encoding["scale"] = alt.Scale(domain=[min_domain - padding, 0])
+        # Keep market value bars anchored at zero. Diverging bars need space for
+        # labels on both sides, including on smaller screens.
+        if min_domain == 0 and not is_return and not is_change:
+            x_encoding["scale"] = alt.Scale(domain=[0, max_domain * (1.1 if cost_metric else 1.25)])
         else:
-            x_encoding["scale"] = alt.Scale(domain=[min_domain - padding, max_domain + padding])
+            x_encoding["scale"] = alt.Scale(domain=[min_domain, max_domain], padding=66)
 
     y_encoding = alt.Y(
         "_label:N",
@@ -1811,15 +1262,7 @@ def render_bar_chart(
     bars = bars_mark.encode(
         x=alt.X("_bar_end:Q", **x_encoding),
         y=y_encoding,
-        color=alt.Color(
-            "_bar_color_group:N",
-            title=None,
-            scale=alt.Scale(
-                domain=color_domain,
-                range=color_range,
-            ),
-            legend=None,
-        ),
+        color=bar_color,
         tooltip=tooltips,
     )
     cost_bar = None
@@ -1828,7 +1271,7 @@ def render_bar_chart(
         chart_data["_zero"] = 0.0
         cost_bar = (
             alt.Chart(chart_data)
-            .mark_bar(size=24, color="#C9A84C", opacity=0.30, cornerRadiusEnd=2)
+            .mark_bar(size=24, color=theme.BLUE_LIGHT, cornerRadiusEnd=2)
             .encode(
                 x=alt.X("_zero:Q", **x_encoding),
                 x2=alt.X2("_cost_value:Q"),
@@ -1853,14 +1296,14 @@ def render_bar_chart(
                         title="相对成本",
                         scale=alt.Scale(
                             domain=["盈利", "亏损"],
-                            range=["#2F7A6B", "#B42318"],
+                            range=[theme.GAIN, theme.LOSS],
                         ),
                         legend=alt.Legend(orient="top"),
                     ),
                     tooltip=tooltips,
                 )
             )
-    zero_rule = alt.Chart(pd.DataFrame({"x": [0]})).mark_rule(color="#475569", opacity=0.55).encode(x="x:Q")
+    zero_rule = alt.Chart(pd.DataFrame({"x": [0]})).mark_rule(color=theme.MUTED, opacity=0.55).encode(x="x:Q")
     chart_layers = bars + zero_rule
     if cost_bar is not None:
         chart_layers = cost_bar + chart_layers
@@ -1875,12 +1318,12 @@ def render_bar_chart(
                 if "label" not in threshold_frame.columns:
                     threshold_frame["label"] = threshold_frame["value"].map(lambda value: f"{value:.2%}")
                 if "color" not in threshold_frame.columns:
-                    threshold_frame["color"] = "#C9A84C"
+                    threshold_frame["color"] = theme.NAVY
                 threshold_frame["label"] = threshold_frame["label"].astype(str)
                 threshold_frame["color"] = threshold_frame["color"].astype(str)
                 threshold_rules = (
                     alt.Chart(threshold_frame)
-                    .mark_rule(strokeWidth=1.1, strokeDash=[1, 8], opacity=0.32)
+                    .mark_rule(strokeWidth=1.7, strokeDash=[5, 4], opacity=0.9)
                     .encode(
                         x=alt.X("value:Q"),
                         color=alt.Color(
@@ -1905,7 +1348,7 @@ def render_bar_chart(
                         align="center",
                         baseline="bottom",
                         dy=-1,
-                        color=POSITIVE_COLOR,
+                        color=theme.NAVY,
                         fontSize=15,
                         fontWeight=700,
                     )
@@ -1920,6 +1363,7 @@ def render_bar_chart(
                 )
                 chart_layers = chart_layers + threshold_rules + threshold_arrows
     if show_value_labels:
+        has_cost = "_cost_value" in chart_data
         positive_label_data = chart_data[chart_data["_value"] >= 0].copy()
         negative_label_data = chart_data[chart_data["_value"] < 0].copy()
         positive_value_labels = (
@@ -1928,14 +1372,14 @@ def render_bar_chart(
                 align="left",
                 baseline="middle",
                 dx=7,
-                color="#0D0707",
+                color=theme.NAVY,
                 fontSize=12,
                 fontWeight=600,
             )
             .encode(
-                x=alt.X("_value:Q", **x_encoding),
+                x=alt.X("_delta_end:Q" if has_cost else "_value:Q", **x_encoding),
                 y=y_encoding,
-                text=alt.Text("_value_label:N"),
+                text=alt.Text("_bar_label:N" if has_cost else "_value_label:N"),
             )
         )
         negative_value_labels = (
@@ -1944,25 +1388,23 @@ def render_bar_chart(
                 align="right",
                 baseline="middle",
                 dx=-7,
-                color="#0D0707",
+                color=theme.NAVY,
                 fontSize=12,
                 fontWeight=600,
             )
             .encode(
                 x=alt.X("_value:Q", **x_encoding),
                 y=y_encoding,
-                text=alt.Text("_value_label:N"),
+                text=alt.Text("_bar_label:N" if has_cost else "_value_label:N"),
             )
         )
         chart_layers = chart_layers + positive_value_labels + negative_value_labels
     chart = (
         chart_layers
         .properties(title=title, height=_bar_height(len(chart_data)))
-        .configure_view(strokeWidth=0)
-        .configure_title(anchor="start", color=POSITIVE_COLOR, fontSize=15)
         .resolve_scale(color="independent")
     )
-    st.altair_chart(chart, width="stretch")
+    st.altair_chart(theme.chart(chart), width="stretch", theme=None)
 
 
 def render_equity_dashboard_bar_chart(
@@ -1978,28 +1420,20 @@ def render_equity_dashboard_bar_chart(
     chart_data["_value_missing"] = chart_data["_value"].isna()
     chart_data["_plot_value"] = chart_data["_value"].fillna(0.0)
     chart_data["_value_label"] = chart_data["_plot_value"].map(
-        lambda value: f"{value:.2%}" if metric in PCT_COLUMNS else f"{value:,.2f}"
+        lambda value: f"{value:+.2%}" if metric in PCT_COLUMNS else f"{value:+,.2f}"
     )
     chart_data.loc[chart_data["_value_missing"], "_value_label"] = "—"
-    chart_data["_bar_color_group"] = np.where(chart_data["_plot_value"] < 0, "负向", "正向")
 
     valid_values = chart_data.loc[~chart_data["_value_missing"], "_plot_value"]
     min_value = min(float(valid_values.min()) if not valid_values.empty else 0.0, 0.0)
     max_value = max(float(valid_values.max()) if not valid_values.empty else 0.0, 0.0)
     minimum_span = 0.01 if metric in PCT_COLUMNS else 1.0
-    span = max(max_value - min_value, abs(min_value), abs(max_value), minimum_span)
-    padding = span * 0.08
-    if min_value >= 0:
-        domain = [0.0, max_value + padding]
-    elif max_value <= 0:
-        domain = [min_value - padding, 0.0]
-    else:
-        domain = [min_value - padding, max_value + padding]
+    domain = [min_value, max_value if max_value > min_value else minimum_span]
 
     x_encoding = {
         "title": value_title,
         "axis": alt.Axis(format=".1%" if metric in PCT_COLUMNS else ",.1f"),
-        "scale": alt.Scale(domain=domain),
+        "scale": alt.Scale(domain=domain, padding=62),
     }
     y_encoding = alt.Y(
         "_label:N",
@@ -2038,20 +1472,12 @@ def render_equity_dashboard_bar_chart(
         .encode(
             x=alt.X("_plot_value:Q", **x_encoding),
             y=y_encoding,
-            color=alt.Color(
-                "_bar_color_group:N",
-                title=None,
-                scale=alt.Scale(
-                    domain=["正向", "负向"],
-                    range=[POSITIVE_COLOR, NEGATIVE_COLOR],
-                ),
-                legend=None,
-            ),
+            color=theme.signed_color("_value"),
             tooltip=tooltips,
         )
     )
     zero_rule = alt.Chart(pd.DataFrame({"x": [0]})).mark_rule(
-        color="#475569",
+        color=theme.MUTED,
         opacity=0.55,
     ).encode(x="x:Q")
     positive_value_labels = (
@@ -2060,7 +1486,7 @@ def render_equity_dashboard_bar_chart(
             align="left",
             baseline="middle",
             dx=7,
-            color="#0D0707",
+            color=theme.NAVY,
             fontSize=12,
             fontWeight=600,
         )
@@ -2076,7 +1502,7 @@ def render_equity_dashboard_bar_chart(
             align="right",
             baseline="middle",
             dx=-7,
-            color="#0D0707",
+            color=theme.NAVY,
             fontSize=12,
             fontWeight=600,
         )
@@ -2092,7 +1518,7 @@ def render_equity_dashboard_bar_chart(
             align="left",
             baseline="middle",
             dx=7,
-            color="#5C6B7A",
+            color=theme.MUTED,
             fontSize=12,
             fontWeight=600,
         )
@@ -2110,10 +1536,8 @@ def render_equity_dashboard_bar_chart(
     chart = (
         (bars + zero_rule + positive_value_labels + negative_value_labels + missing_value_labels)
         .properties(title=title, height=_bar_height(len(chart_data)))
-        .configure_view(strokeWidth=0)
-        .configure_title(anchor="start", color=POSITIVE_COLOR, fontSize=15)
     )
-    st.altair_chart(chart, width="stretch")
+    st.altair_chart(theme.chart(chart), width="stretch", theme=None)
 
 
 def _annualization_factor(snapshot_date: str) -> float:
@@ -2335,13 +1759,25 @@ def render_asset_return_completion(data: pd.DataFrame, current_month: str) -> No
     render_kpi_grid(
         [
             {"label": "年度计划综合收益", "value": amount(total_planned_income)},
-            {"label": "当前YTD综合收益", "value": amount(total_actual_income)},
+            {"label": "当前YTD综合收益", "value": signed_amount(total_actual_income), "tone": theme.return_tone(total_actual_income)},
             {"label": "收益缺口/超额", "value": signed_amount(total_income_gap)},
             {"label": "收益金额完成率", "value": pct(total_completion_rate)},
         ]
     )
 
     asset_order = completion["plan_asset"].tolist()
+    st.caption("浅蓝表示计划金额或目标区间，竖线表示目标中枢。实际收益按正负着色，文字和点形表示完成情况。")
+    completion = completion.copy()
+    completion["_actual_label"] = completion.apply(
+        lambda row: f"{row.actual_ytd_income:+,.1f}  {row.return_completion_status}"
+        if pd.notna(row.actual_ytd_income) else "—", axis=1
+    )
+    income_values = completion[["planned_income", "actual_ytd_income"]]
+    left = min(0.0, income_values.min().min())
+    right = max(1.0, income_values.max().max())
+    completion["_label_x"] = np.where(
+        completion["actual_ytd_income"] < 0, income_values.min(axis=1), income_values.max(axis=1)
+    )
     tooltip = [
         alt.Tooltip("plan_asset:N", title="计划资产项"),
         alt.Tooltip("planned_income:Q", title="年度计划综合收益(亿)", format=",.2f"),
@@ -2364,9 +1800,10 @@ def render_asset_return_completion(data: pd.DataFrame, current_month: str) -> No
     ]
     planned_bars = (
         alt.Chart(completion)
-        .mark_bar(size=24, color=NEUTRAL_COLOR, opacity=0.28, cornerRadiusEnd=3)
+        .mark_bar(size=24, color=theme.BLUE_LIGHT, cornerRadiusEnd=3)
         .encode(
-            x=alt.X("planned_income:Q", title="收益金额(亿)", axis=alt.Axis(format=",.0f")),
+            x=alt.X("planned_income:Q", title="收益金额(亿)", axis=alt.Axis(format=",.0f"),
+                    scale=alt.Scale(domain=[left, right], padding=84)),
             y=alt.Y("plan_asset:N", title=None, sort=asset_order, axis=alt.Axis(labelLimit=180)),
             tooltip=tooltip,
         )
@@ -2377,34 +1814,28 @@ def render_asset_return_completion(data: pd.DataFrame, current_month: str) -> No
         .encode(
             x=alt.X("actual_ytd_income:Q", title="收益金额(亿)", axis=alt.Axis(format=",.0f")),
             y=alt.Y("plan_asset:N", sort=asset_order),
-            color=alt.Color(
-                "_status_color_group:N",
-                title=None,
-                scale=alt.Scale(
-                    domain=["完成", "未完成", "无数据"],
-                    range=[POSITIVE_COLOR, NEGATIVE_COLOR, NEUTRAL_COLOR],
-                ),
-                legend=alt.Legend(orient="top"),
-            ),
+            color=theme.signed_color("actual_ytd_income"),
             tooltip=tooltip,
         )
     )
     actual_labels = (
         alt.Chart(completion)
-        .mark_text(align="left", dx=8, color="#475569", fontSize=11)
+        .mark_text(
+            align=alt.ExprRef(expr="datum.actual_ytd_income < 0 ? 'right' : 'left'"),
+            dx=alt.ExprRef(expr="datum.actual_ytd_income < 0 ? -7 : 7"),
+            color=theme.NAVY, fontSize=11,
+        )
         .encode(
-            x=alt.X("actual_ytd_income:Q"),
+            x=alt.X("_label_x:Q"),
             y=alt.Y("plan_asset:N", sort=asset_order),
-            text=alt.Text("actual_ytd_income:Q", format=",.1f"),
+            text="_actual_label:N",
             tooltip=tooltip,
         )
     )
-    zero_rule = alt.Chart(pd.DataFrame({"x": [0]})).mark_rule(color="#475569", opacity=0.55).encode(x="x:Q")
+    zero_rule = alt.Chart(pd.DataFrame({"x": [0]})).mark_rule(color=theme.MUTED, opacity=0.55).encode(x="x:Q")
     chart = (
         (planned_bars + actual_bars + actual_labels + zero_rule)
         .properties(title="计划资产项YTD收益金额完成情况", height=max(280, len(asset_order) * 42 + 80))
-        .configure_view(strokeWidth=0)
-        .configure_title(anchor="start", color=POSITIVE_COLOR, fontSize=15)
     )
     rate_tooltip = [
         alt.Tooltip("plan_asset:N", title="计划资产项"),
@@ -2423,9 +1854,10 @@ def render_asset_return_completion(data: pd.DataFrame, current_month: str) -> No
     ]
     rate_ranges = (
         alt.Chart(completion)
-        .mark_bar(size=16, color="#DCDACD", cornerRadius=4)
+        .mark_bar(size=16, color=theme.BLUE_LIGHT, cornerRadius=4)
         .encode(
-            x=alt.X("target_return_low:Q", title="收益率", axis=alt.Axis(format=".1%")),
+            x=alt.X("target_return_low:Q", title="收益率", axis=alt.Axis(format=".1%"),
+                    scale=alt.Scale(padding=50)),
             x2=alt.X2("target_return_high:Q"),
             y=alt.Y("plan_asset:N", title=None, sort=asset_order, axis=alt.Axis(labelLimit=180)),
             tooltip=rate_tooltip,
@@ -2433,7 +1865,7 @@ def render_asset_return_completion(data: pd.DataFrame, current_month: str) -> No
     )
     rate_mid = (
         alt.Chart(completion)
-        .mark_tick(thickness=2.5, size=28, color="#475569")
+        .mark_tick(thickness=2.5, size=28, color=theme.MUTED)
         .encode(
             x=alt.X("target_return_mid:Q"),
             y=alt.Y("plan_asset:N", sort=asset_order),
@@ -2443,44 +1875,45 @@ def render_asset_return_completion(data: pd.DataFrame, current_month: str) -> No
     rate_point_data = completion.dropna(subset=["actual_annualized_comprehensive_return"]).copy()
     rate_points = (
         alt.Chart(rate_point_data)
-        .mark_point(filled=True, size=95, stroke="#FFFFFF", strokeWidth=1.4)
+        .mark_point(filled=True, size=115, opacity=1, stroke=theme.PAPER, strokeWidth=1.4)
         .encode(
             x=alt.X("actual_annualized_comprehensive_return:Q"),
             y=alt.Y("plan_asset:N", sort=asset_order),
-            color=alt.Color(
-                "_return_rate_color_group:N",
-                title=None,
-                scale=alt.Scale(
-                    domain=["达标", "低于目标", "高于目标", "无数据"],
-                    range=[POSITIVE_COLOR, NEGATIVE_COLOR, "#C9A84C", NEUTRAL_COLOR],
-                ),
-                legend=alt.Legend(orient="top"),
+            color=theme.signed_color("actual_annualized_comprehensive_return"),
+            shape=alt.Shape(
+                "return_rate_status:N", title=None,
+                scale=alt.Scale(domain=["达标", "低于目标", "高于目标"],
+                                range=["circle", "triangle-down", "triangle-up"]),
+                legend=alt.Legend(orient="top", symbolFillColor=theme.NAVY),
             ),
             tooltip=rate_tooltip,
         )
     )
     rate_labels = (
         alt.Chart(rate_point_data)
-        .mark_text(align="left", dx=8, color="#475569", fontSize=11)
+        .mark_text(align="left", dx=8, color=theme.NAVY, fontSize=11)
         .encode(
             x=alt.X("actual_annualized_comprehensive_return:Q"),
             y=alt.Y("plan_asset:N", sort=asset_order),
-            text=alt.Text("actual_annualized_comprehensive_return:Q", format=".2%"),
+            text=alt.Text("actual_annualized_comprehensive_return:Q", format="+.2%"),
             tooltip=rate_tooltip,
         )
     )
+    missing_rates = (
+        alt.Chart(completion[completion["actual_annualized_comprehensive_return"].isna()])
+        .mark_text(text="—", align="left", color=theme.MUTED)
+        .encode(x=alt.value(8), y=alt.Y("plan_asset:N", sort=asset_order), tooltip=rate_tooltip)
+    )
     rate_chart = (
-        (rate_ranges + rate_mid + rate_points + rate_labels)
+        (rate_ranges + rate_mid + rate_points + rate_labels + missing_rates)
         .properties(title="计划资产项综合收益率完成情况", height=max(280, len(asset_order) * 42 + 80))
-        .configure_view(strokeWidth=0)
-        .configure_title(anchor="start", color=POSITIVE_COLOR, fontSize=15)
     )
 
     amount_chart_col, rate_chart_col = st.columns(2)
     with amount_chart_col:
-        st.altair_chart(chart, width="stretch")
+        st.altair_chart(theme.chart(chart), width="stretch", theme=None)
     with rate_chart_col:
-        st.altair_chart(rate_chart, width="stretch")
+        st.altair_chart(theme.chart(rate_chart), width="stretch", theme=None)
 
     total_row = {
         "plan_asset": "合计",
@@ -2527,8 +1960,7 @@ def render_asset_return_completion(data: pd.DataFrame, current_month: str) -> No
                 ],
                 comparison_mode="年初以来",
             ),
-            width="stretch",
-            hide_index=True,
+            **theme.TABLE_OPTIONS,
         )
 
 
@@ -2696,8 +2128,7 @@ def render_outsourced_equity_evidence(
                 ],
                 comparison_mode=comparison_mode,
             ),
-            width="stretch",
-            hide_index=True,
+            **theme.TABLE_OPTIONS,
         )
 
 
@@ -2751,8 +2182,7 @@ def render_equity_dashboard(
                 ],
                 comparison_mode=comparison_mode,
             ),
-            width="stretch",
-            hide_index=True,
+            **theme.TABLE_OPTIONS,
         )
 
 
@@ -2865,7 +2295,7 @@ def render_company_stock_holding_ranking(
     ranking_chart = ranking.head(20).copy()
     holder_title = "投资经理" if holding_scope == "委内" else "委外机构"
     st.caption(
-        "图例：金色底柱为成本基准，蓝色柱为当前持仓市值，绿色/红色差额分别为期间盈利/亏损；"
+        "浅蓝底柱表示成本，深蓝表示成本与市值的重合部分，青绿和砖红表示盈亏。条尾标注当前市值及盈亏方向。"
         f"悬停可查看{holder_title}和盈亏金额。多人或多家共同持有时，百分比为各自在当前范围内占该股持仓市值的比例。"
         "成本基准按当前市值减期间综合收益估算，"
         "源表没有单独的历史买入成本字段。"
@@ -2909,8 +2339,7 @@ def render_company_stock_holding_ranking(
                 display_ranking[ranking_columns],
                 comparison_mode=comparison_mode,
             ),
-            width="stretch",
-            hide_index=True,
+            **theme.TABLE_OPTIONS,
             key="company-stock-ranking-table",
         )
         st.download_button(
@@ -2963,8 +2392,7 @@ def render_company_stock_holding_ranking(
                 industry_distribution[industry_columns],
                 comparison_mode=comparison_mode,
             ),
-            width="stretch",
-            hide_index=True,
+            **theme.TABLE_OPTIONS,
             key="company-stock-industry-table",
         )
         st.download_button(
@@ -2989,10 +2417,12 @@ def render_outsourced_funding_note(data, snapshot_date):
             "comprehensive_income_ytd": "YTD综合收益(亿)", "source_return": "源口径收益率", "funding_return": "修正收益率(估算)",
         })
         if not audit.empty:
-            st.dataframe(audit.style.format({
+            styled = audit.style.format({
                 "源表YTD平均占用(亿)": "{:.4f}", "放款期平均占用估算(亿)": "{:.4f}",
-                "YTD综合收益(亿)": "{:+.4f}", "源口径收益率": "{:.2%}", "修正收益率(估算)": "{:.2%}",
-            }, na_rep="—"), hide_index=True, width="stretch")
+                "YTD综合收益(亿)": "{:+.4f}", "源口径收益率": "{:+.2%}", "修正收益率(估算)": "{:+.2%}",
+            }, na_rep="—")
+            returns = ["YTD综合收益(亿)", "源口径收益率", "修正收益率(估算)"]
+            st.dataframe(theme.style_table(styled, returns), **theme.TABLE_OPTIONS)
 
 
 def render_strategy_book_overview(
@@ -3091,8 +2521,7 @@ def render_strategy_book_overview(
                     ],
                     comparison_mode=comparison_mode,
                 ),
-                width="stretch",
-                hide_index=True,
+                **theme.TABLE_OPTIONS,
             )
 
     render_outsourced_equity_evidence(data, current_month, prior_month, comparison_mode)
@@ -3145,8 +2574,7 @@ def render_strategy_book_overview(
                 ].head(100),
                 comparison_mode=comparison_mode,
             ),
-            width="stretch",
-            hide_index=True,
+            **theme.TABLE_OPTIONS,
         )
 
 
@@ -3244,8 +2672,9 @@ def render_duration_chart(duration_summary: pd.DataFrame, comparison_mode: str) 
     )
     bars = (
         alt.Chart(chart_data)
-        .mark_bar(color=POSITIVE_COLOR, cornerRadiusEnd=2)
+        .mark_bar(cornerRadiusEnd=2)
         .encode(
+            color=alt.Color("weighted_duration:Q", scale=alt.Scale(range=[theme.BLUE_MID, theme.NAVY]), legend=None),
             x=x_duration,
             y=y_duration,
             tooltip=tooltips,
@@ -3253,7 +2682,7 @@ def render_duration_chart(duration_summary: pd.DataFrame, comparison_mode: str) 
     )
     value_labels = (
         alt.Chart(chart_data)
-        .mark_text(align="left", baseline="middle", dx=5, color="#475569", fontSize=11)
+        .mark_text(align="left", baseline="middle", dx=5, color=theme.MUTED, fontSize=11)
         .encode(
             x=x_duration,
             y=y_duration,
@@ -3263,10 +2692,8 @@ def render_duration_chart(duration_summary: pd.DataFrame, comparison_mode: str) 
     chart = (
         (bars + value_labels)
         .properties(title="账户加权久期", height=_bar_height(len(chart_data)))
-        .configure_view(strokeWidth=0)
-        .configure_title(anchor="start", color=POSITIVE_COLOR, fontSize=15)
     )
-    st.altair_chart(chart, width="stretch")
+    st.altair_chart(theme.chart(chart), width="stretch", theme=None)
 
 
 def render_monthly_trends(data: pd.DataFrame, comparison_mode: str) -> None:
@@ -3324,73 +2751,39 @@ def render_monthly_trends(data: pd.DataFrame, comparison_mode: str) -> None:
         alt.Tooltip("reverse_repo:Q", title="买入返售/逆回购余额(亿)", format=",.2f"),
         alt.Tooltip("net_repo_financing:Q", title="净回购融资余额(亿)", format=",.2f"),
     ]
+    date_axis = alt.X(
+        "snapshot_date:N", title=None, sort=month_order,
+        axis=alt.Axis(labelAngle=-45, labelOverlap="greedy", labelFontSize=11, labelLimit=90),
+    )
+    # Show all observations. Fixed-width bars and a label at every point collide on long histories.
     scale_bars = (
         alt.Chart(monthly)
-        .mark_bar(color=POSITIVE_COLOR, cornerRadiusTopLeft=4, cornerRadiusTopRight=4, width=44)
+        .mark_bar(cornerRadiusTopLeft=2, cornerRadiusTopRight=2)
         .encode(
-            x=alt.X(
-                "snapshot_date:N",
-                title=None,
-                sort=month_order,
-                axis=alt.Axis(labelAngle=0),
-            ),
-            y=alt.Y(
-                "full_market_value:Q",
-                title="全价市值(亿)",
-                scale=alt.Scale(domain=[market_baseline, market_max + market_padding]),
-            ),
+            x=date_axis,
+            y=alt.Y("full_market_value:Q", title="全价市值(亿)",
+                    scale=alt.Scale(domain=[market_baseline, market_max + market_padding], zero=False)),
             y2="market_baseline:Q",
-            tooltip=scale_tooltip,
-        )
-    )
-    scale_labels = (
-        alt.Chart(monthly)
-        .mark_text(dy=-8, color=POSITIVE_COLOR, fontWeight=600)
-        .encode(
-            x=alt.X("snapshot_date:N", sort=month_order),
-            y=alt.Y(
-                "full_market_value:Q",
-                axis=None,
-                scale=alt.Scale(domain=[market_baseline, market_max + market_padding]),
-            ),
-            text=alt.Text("full_market_value:Q", format=",.0f"),
+            color=alt.Color("full_market_value:Q", legend=None,
+                            scale=alt.Scale(range=["#C9DCEE", "#749FC6"], zero=False)),
             tooltip=scale_tooltip,
         )
     )
     repo_line = (
         alt.Chart(monthly)
-        .mark_line(color=NEGATIVE_COLOR, point=alt.OverlayMarkDef(color=NEGATIVE_COLOR, size=70), strokeWidth=2.5)
+        .mark_line(color=theme.NAVY, strokeWidth=2.2,
+                   point=alt.OverlayMarkDef(filled=True, size=42, stroke=theme.PAPER, strokeWidth=1))
         .encode(
-            x=alt.X("snapshot_date:N", title=None, sort=month_order, axis=alt.Axis(labelAngle=0)),
-            y=alt.Y(
-                "repo_financing:Q",
-                title=None,
-                axis=alt.Axis(labels=False, ticks=False, domain=False, title=None),
-                scale=alt.Scale(zero=False),
-            ),
-            tooltip=scale_tooltip,
-        )
-    )
-    repo_labels = (
-        alt.Chart(monthly)
-        .mark_text(dy=-12, color=NEGATIVE_COLOR, fontWeight=600)
-        .encode(
-            x=alt.X("snapshot_date:N", sort=month_order),
-            y=alt.Y(
-                "repo_financing:Q",
-                axis=None,
-                scale=alt.Scale(zero=False),
-            ),
-            text=alt.Text("repo_financing:Q", format=",.0f"),
+            x=date_axis,
+            y=alt.Y("repo_financing:Q", title="正回购融资(亿)",
+                    axis=alt.Axis(orient="right", grid=False), scale=alt.Scale(zero=False)),
             tooltip=scale_tooltip,
         )
     )
     scale_chart = (
-        alt.layer(scale_bars, scale_labels, repo_line, repo_labels)
+        (scale_bars + repo_line)
         .resolve_scale(y="independent")
-        .properties(title="规模与正回购融资余额", height=300)
-        .configure_view(strokeWidth=0)
-        .configure_title(anchor="start", color=POSITIVE_COLOR, fontSize=15)
+        .properties(title="全价市值（柱）与正回购融资余额（线）", height=330)
     )
 
     mtd_label_finance = "当月财务收益"
@@ -3421,82 +2814,46 @@ def render_monthly_trends(data: pd.DataFrame, comparison_mode: str) -> None:
             "comprehensive_income_ytd": ytd_label_comprehensive,
         }
     )
-    income_point_long["offset_type"] = income_point_long["income_type"].map(
-        {
-            ytd_label_finance: mtd_label_finance,
-            ytd_label_comprehensive: mtd_label_comprehensive,
-        }
-    )
-    income_domain = [
-        mtd_label_finance,
-        mtd_label_comprehensive,
-        ytd_label_finance,
-        ytd_label_comprehensive,
-    ]
-    income_colors = [NEUTRAL_COLOR, POSITIVE_COLOR, "#C9A84C", "#2F6B4F"]
     income_tooltip = [
         alt.Tooltip("snapshot_date:N", title="数据时点"),
         alt.Tooltip("income_type:N", title="收益口径"),
-        alt.Tooltip("income_value:Q", title="收益(亿)", format=",.2f"),
+        alt.Tooltip("income_value:Q", title="收益(亿)", format="+,.2f"),
     ]
+    amount_axis = alt.Y("income_value:Q", title="收益(亿)")
     income_bars = (
         alt.Chart(income_bar_long)
-        .mark_bar(cornerRadiusTopLeft=3, cornerRadiusTopRight=3)
+        .mark_bar(cornerRadiusEnd=2)
         .encode(
-            x=alt.X("snapshot_date:N", title=None, sort=month_order, axis=alt.Axis(labelAngle=0)),
+            x=date_axis,
             xOffset=alt.XOffset("income_type:N", sort=[mtd_label_finance, mtd_label_comprehensive]),
-            y=alt.Y("income_value:Q", title="收益(亿)"),
-            color=alt.Color(
-                "income_type:N",
-                title=None,
-                scale=alt.Scale(domain=income_domain, range=income_colors),
-                legend=alt.Legend(orient="top", columns=2),
-            ),
+            y=amount_axis,
+            color=theme.signed_color("income_value"),
+            opacity=alt.condition(alt.datum.income_type == mtd_label_finance, alt.value(.56), alt.value(1)),
             tooltip=income_tooltip,
         )
     )
-    income_lines = (
-        alt.Chart(income_point_long)
-        .mark_line(strokeWidth=2.4, opacity=0.9)
-        .encode(
-            x=alt.X("snapshot_date:N", title=None, sort=month_order, axis=alt.Axis(labelAngle=0)),
-            y=alt.Y("income_value:Q", title="收益(亿)"),
-            color=alt.Color(
-                "income_type:N",
-                title=None,
-                scale=alt.Scale(domain=income_domain, range=income_colors),
-                legend=alt.Legend(orient="top", columns=2),
-            ),
-            detail=alt.Detail("income_type:N"),
-            tooltip=income_tooltip,
-        )
+    series = [ytd_label_finance, ytd_label_comprehensive]
+    lines = alt.Chart(income_point_long).encode(
+        x=date_axis, y=amount_axis, detail="income_type:N", tooltip=income_tooltip
     )
-    income_points = (
-        alt.Chart(income_point_long)
-        .mark_point(filled=True, size=100, stroke="white", strokeWidth=1.4)
-        .encode(
-            x=alt.X("snapshot_date:N", title=None, sort=month_order, axis=alt.Axis(labelAngle=0)),
-            y=alt.Y("income_value:Q", title="收益(亿)"),
-            color=alt.Color(
-                "income_type:N",
-                title=None,
-                scale=alt.Scale(domain=income_domain, range=income_colors),
-                legend=alt.Legend(orient="top", columns=2),
-            ),
-            tooltip=income_tooltip,
-        )
+    income_lines = lines.mark_line(color=theme.NAVY, strokeWidth=2).encode(
+        strokeDash=alt.StrokeDash("income_type:N", title=None,
+            scale=alt.Scale(domain=series, range=[[6, 4], [1, 0]]),
+            legend=alt.Legend(orient="top", symbolType="stroke", symbolSize=480, symbolStrokeWidth=2))
     )
-    zero_rule = alt.Chart(pd.DataFrame({"y": [0]})).mark_rule(color="#475569", opacity=0.45).encode(y="y:Q")
+    income_points = lines.mark_point(filled=True, size=54, stroke=theme.PAPER, strokeWidth=1, opacity=1).encode(
+        color=theme.signed_color("income_value"),
+        shape=alt.Shape("income_type:N", scale=alt.Scale(domain=series, range=["circle", "diamond"]), legend=None)
+    )
+    zero_rule = alt.Chart(pd.DataFrame({"y": [0]})).mark_rule(color=theme.MUTED, opacity=.65).encode(y="y:Q")
     income_chart = (
-        (income_bars + income_lines + income_points + zero_rule)
-        .properties(title="收益趋势：当月截至数据时点 + 年初以来累计趋势", height=300)
-        .configure_view(strokeWidth=0)
-        .configure_title(anchor="start", color=POSITIVE_COLOR, fontSize=15)
+        (income_bars + zero_rule + income_lines + income_points)
+        .properties(title="月内收益（左柱财务、右柱综合）与年内累计收益（线）", height=330)
     )
 
     trend_cols = st.columns([0.9, 1.1])
-    trend_cols[0].altair_chart(scale_chart, width="stretch")
-    trend_cols[1].altair_chart(income_chart, width="stretch")
+    trend_cols[0].altair_chart(theme.chart(scale_chart), width="stretch", theme=None)
+    trend_cols[1].altair_chart(theme.chart(income_chart), width="stretch", theme=None)
 
 
 def render_heatmap(class_summary: pd.DataFrame, selected_account: str, comparison_mode: str) -> None:
@@ -3515,6 +2872,7 @@ def render_heatmap(class_summary: pd.DataFrame, selected_account: str, compariso
             selection="abs",
             comparison_mode=comparison_mode,
             empty_message="当前账户暂无可展示的投资品种收益贡献。",
+            show_value_labels=True,
         )
         return
 
@@ -3585,55 +2943,46 @@ def render_heatmap(class_summary: pd.DataFrame, selected_account: str, compariso
     heatmap_height = max(300, min(620, len(class_order) * 34 + 80))
 
     def heatmap_chart(score_col: str, title: str, legend_title: str):
-        return (
-            alt.Chart(chart_data)
-            .mark_rect(stroke="#E5E1D8", strokeWidth=0.55)
-            .encode(
-                x=alt.X(
-                    "account_bucket:N",
-                    title="账户",
-                    sort=account_order,
-                    axis=alt.Axis(labelAngle=-35, labelLimit=120),
-                ),
-                y=alt.Y(
-                    "asset_class:N",
-                    title="投资品种",
-                    sort=class_order,
-                    axis=alt.Axis(labelLimit=150),
-                ),
-                color=alt.condition(
-                    "datum._is_funding_asset_class",
-                    alt.value(FUNDING_COLOR),
-                    alt.Color(
-                        f"{score_col}:Q",
-                        title=legend_title,
-                        scale=alt.Scale(
-                            domain=[-1, -0.25, 0, 0.25, 1],
-                            range=[
-                                NEGATIVE_COLOR,
-                                HEATMAP_NEGATIVE_LIGHT,
-                                HEATMAP_NEUTRAL_COLOR,
-                                HEATMAP_POSITIVE_LIGHT,
-                                POSITIVE_COLOR,
-                            ],
-                        ),
-                    ),
-                ),
-                tooltip=[
-                    alt.Tooltip("account_bucket:N", title="账户"),
-                    alt.Tooltip("asset_class:N", title="投资品种"),
-                    alt.Tooltip(f"{metric}:Q", title=value_title, format=",.2f"),
-                    alt.Tooltip(f"{return_metric}:Q", title=return_title, format=".2%"),
-                    alt.Tooltip("_amount_rank_score:Q", title="金额排名强度", format=".2f"),
-                    alt.Tooltip("_return_weighted_score:Q", title="收益率加权排名强度", format=".2f"),
-                    alt.Tooltip("_color_note:N", title="颜色口径"),
-                    alt.Tooltip("full_market_value_current:Q", title="当前全价市值(亿)", format=",.2f"),
-                ],
-            )
-            .properties(title=title, height=heatmap_height)
-            .configure_view(strokeWidth=0)
-            .configure_title(anchor="start", color=POSITIVE_COLOR, fontSize=15)
+        field = "_amount_value" if score_col == "_amount_rank_score" else "_return_value"
+        # The original rank scores drive intensity. Display the sign separately, including
+        # funding entries for which the source view intentionally omits a rank score.
+        cells = chart_data.copy()
+        values = cells[field]
+        cells["_sign"] = np.select([values.isna(), values > 0, values < 0], ["—", "+", "−"], default="0")
+        cells["_shade"] = cells[score_col].fillna(0)
+        cells["_ink"] = np.where(
+            values.notna() & (cells["_is_funding_asset_class"] |
+                               (cells["_shade"] > .96) | (cells["_shade"] < -.84)),
+            theme.PAPER, theme.INK,
         )
+        base = alt.Chart(cells).encode(
+            x=alt.X("account_bucket:N", title="账户", sort=account_order,
+                    axis=alt.Axis(labelAngle=-35, labelLimit=120)),
+            y=alt.Y("asset_class:N", title="投资品种", sort=class_order, axis=alt.Axis(labelLimit=150)),
+            tooltip=[
+                alt.Tooltip("account_bucket:N", title="账户"),
+                alt.Tooltip("asset_class:N", title="投资品种"),
+                alt.Tooltip(f"{metric}:Q", title=value_title, format="+,.2f"),
+                alt.Tooltip(f"{return_metric}:Q", title=return_title, format="+.2%"),
+                alt.Tooltip("_amount_rank_score:Q", title="金额排名强度", format=".2f"),
+                alt.Tooltip("_return_weighted_score:Q", title="收益率加权排名强度", format=".2f"),
+                alt.Tooltip("_color_note:N", title="颜色口径"),
+                alt.Tooltip("full_market_value_current:Q", title="当前全价市值(亿)", format=",.2f"),
+            ],
+        )
+        fill = alt.Color(
+            "_shade:Q", title=legend_title,
+            scale=alt.Scale(domain=[-1, -.25, 0, .25, 1], range=theme.HEAT),
+            condition=[
+                {"test": f"!isValid(datum.{field})", "value": theme.MISSING},
+                {"test": "datum._is_funding_asset_class", "value": theme.FUNDING},
+            ],
+        )
+        tiles = base.mark_rect(stroke=theme.PAPER, strokeWidth=2).encode(color=fill)
+        signs = base.mark_text(fontSize=14, fontWeight=600).encode(
+            text="_sign:N", color=alt.Color("_ink:N", scale=None, legend=None)
+        )
+        return (tiles + signs).resolve_scale(color="independent").properties(title=title, height=heatmap_height)
 
     return_chart = heatmap_chart(
         "_return_weighted_score",
@@ -3645,9 +2994,9 @@ def render_heatmap(class_summary: pd.DataFrame, selected_account: str, compariso
         "账户 × 投资品种综合收益金额热力图",
         "金额贡献排名强度",
     )
-    st.altair_chart(return_chart, width="stretch")
-    st.altair_chart(amount_chart, width="stretch")
-    st.caption("颜色说明：两张热力图共用账户和投资品种排序；颜色按排名强度展示，正数使用浅蓝到深蓝，负数使用浅红到深红，精确值以 tooltip 和下方表格为准；正回购、逆回购按回购/融资科目处理，使用中性灰蓝色。")
+    st.altair_chart(theme.chart(return_chart), width="stretch", theme=None)
+    st.altair_chart(theme.chart(amount_chart), width="stretch", theme=None)
+    st.caption("两图共用相同排序。青绿（+）和砖红（−）的深浅表示排名强度。回购与融资不参与排名，以灰蓝和符号显示。灰底横线表示缺失，空白格没有参与展示的记录。")
 
 
 def manager_attribution_metric_config(
@@ -3823,8 +3172,7 @@ def render_manager_attribution_overview(
             "label": f"{short_label}综合收益",
             "value": signed_amount(total_income),
             "delta": f"{positive_count} 个贡献 / {negative_count} 个拖累",
-            "delta_tone": "positive" if total_income >= 0 else "negative",
-            "tone": "positive" if total_income >= 0 else "negative",
+            "tone": theme.return_tone(total_income),
         },
         extreme_card(
             contributor,
@@ -3845,14 +3193,14 @@ def render_manager_attribution_overview(
             label="估算净增配最大",
             metric="estimated_flow",
             empty_value="本期无净增配" if not changes.empty else "暂无可比时点",
-            tone="positive",
+            tone="",
         ),
         extreme_card(
             decrease,
             label="估算净减配最大",
             metric="estimated_flow",
             empty_value="本期无净减配" if not changes.empty else "暂无可比时点",
-            tone="negative",
+            tone="",
         ),
     ]
     render_kpi_grid(cards, grid_class="kpi-grid-attribution")
@@ -3914,7 +3262,6 @@ def render_manager_contribution_ranking(
     chart_data["_value_label"] = chart_data["_value"].map(
         lambda value: f"{value:+.2%}" if is_return_view else f"{value:+,.2f}"
     )
-    chart_data["_direction"] = np.where(chart_data["_value"] >= 0, "贡献", "拖累")
     full_ranks = pd.to_numeric(summary[metric], errors="coerce").rank(
         method="min",
         ascending=False,
@@ -3971,20 +3318,12 @@ def render_manager_contribution_ranking(
         .encode(
             x=x_encoding,
             y=y_encoding,
-            color=alt.Color(
-                "_direction:N",
-                title=None,
-                scale=alt.Scale(
-                    domain=["贡献", "拖累"],
-                    range=["#2F7A6B", NEGATIVE_COLOR],
-                ),
-                legend=None,
-            ),
+            color=theme.signed_color("_value"),
             tooltip=tooltips,
         )
     )
     zero_rule = alt.Chart(pd.DataFrame({"x": [0.0]})).mark_rule(
-        color="#64748B",
+        color=theme.MUTED,
         opacity=0.65,
     ).encode(x=alt.X("x:Q", scale=x_scale))
     positive_labels = (
@@ -4000,15 +3339,14 @@ def render_manager_contribution_ranking(
     chart = (
         (bars + zero_rule + positive_labels + negative_labels)
         .properties(height=max(320, len(chart_data) * 26))
-        .configure_view(strokeWidth=0)
     )
-    st.altair_chart(chart, width="stretch")
+    st.altair_chart(theme.chart(chart), width="stretch", theme=None)
     st.caption(
         f"已展示 {len(chart_data)} / {len(summary)} 个主体（含零收益主体）；"
         f"自上而下按{metric_text}从高到低排列，同值按主体名称排序；"
         "横轴采用对称对数刻度，大值经过压缩，条形长度不代表收益倍数；"
         "刻度、标签和悬停数字均为实际值。"
-        f"绿色为贡献、红色为拖累，排名基于全部{len(summary)}个主体。"
+        f"青绿向右为贡献，砖红向左为拖累，排名基于全部{len(summary)}个主体。"
         + ("收益率 = 同期综合收益额 / 平均资金占用，较小的分母可能放大比例。" if is_return_view else "")
     )
 
@@ -4043,7 +3381,6 @@ def render_manager_comparison_ranking(
     )
     chart_data["_value"] = chart_data["full_market_value_delta"]
     chart_data["_value_label"] = chart_data["_value"].map(lambda value: f"{value:+,.2f}")
-    chart_data["_direction"] = np.where(chart_data["_value"] >= 0, "增加", "减少")
     value_span = max(
         float(chart_data["_value"].max() - chart_data["_value"].min()),
         float(chart_data["_value"].abs().max()),
@@ -4071,15 +3408,7 @@ def render_manager_comparison_ranking(
         .encode(
             x=x_encoding,
             y=y_encoding,
-            color=alt.Color(
-                "_direction:N",
-                title=None,
-                scale=alt.Scale(
-                    domain=["增加", "减少"],
-                    range=["#2F7A6B", NEGATIVE_COLOR],
-                ),
-                legend=None,
-            ),
+            color=theme.signed_color("_value", changes=True),
             tooltip=[
                 alt.Tooltip("_entity_label:N", title="归因主体"),
                 alt.Tooltip("_value:Q", title="较对比时点市值变化(亿)", format=",.2f"),
@@ -4090,7 +3419,7 @@ def render_manager_comparison_ranking(
         )
     )
     zero_rule = alt.Chart(pd.DataFrame({"x": [0.0]})).mark_rule(
-        color="#64748B",
+        color=theme.MUTED,
         opacity=0.65,
     ).encode(x="x:Q")
     positive_labels = (
@@ -4106,13 +3435,12 @@ def render_manager_comparison_ranking(
     chart = (
         (bars + zero_rule + positive_labels + negative_labels)
         .properties(height=max(320, len(chart_data) * 26))
-        .configure_view(strokeWidth=0)
     )
     st.markdown("#### 较对比时点市值变化全景")
-    st.altair_chart(chart, width="stretch")
+    st.altair_chart(theme.chart(chart), width="stretch", theme=None)
     st.caption(
         f"当前时点 {snapshot_display_label(current_snapshot)} 对比 "
-        f"{snapshot_display_label(prior_snapshot)}；绿色为市值增加，红色为市值减少。"
+        f"{snapshot_display_label(prior_snapshot)}；深蓝向右为增加，浅蓝向左为减少，增减不表示盈亏。"
     )
 
 
@@ -4174,7 +3502,7 @@ def render_manager_comparison_table(
             f"当前时点 {snapshot_display_label(current_snapshot)} 对比 "
             f"{snapshot_display_label(prior_snapshot)}；按市值变化排序，估算净配置变化已扣除当前时点本月综合收益。"
         )
-        st.dataframe(styled, width="stretch", hide_index=True, key=table_key)
+        st.dataframe(theme.style_table(styled), **theme.TABLE_OPTIONS, key=table_key)
 
 
 def render_manager_asset_contribution_chart(
@@ -4209,7 +3537,6 @@ def render_manager_asset_contribution_chart(
     )
     chart_data["_value"] = pd.to_numeric(chart_data[income_metric], errors="coerce")
     chart_data["_value_label"] = chart_data["_value"].map(lambda value: f"{value:+,.2f}")
-    chart_data["_direction"] = np.where(chart_data["_value"] >= 0, "贡献", "拖累")
     y_encoding = alt.Y(
         "_asset_label:N",
         title=None,
@@ -4222,11 +3549,7 @@ def render_manager_asset_contribution_chart(
         .encode(
             x=alt.X("_value:Q", title=f"{short_label}综合收益额(亿)", axis=alt.Axis(format=",.1f")),
             y=y_encoding,
-            color=alt.Color(
-                "_direction:N",
-                scale=alt.Scale(domain=["贡献", "拖累"], range=["#2F7A6B", NEGATIVE_COLOR]),
-                legend=None,
-            ),
+            color=theme.signed_color("_value"),
             tooltip=[
                 alt.Tooltip("asset_name:N", title="资产名称"),
                 alt.Tooltip("asset_class:N", title="投资品种"),
@@ -4238,11 +3561,11 @@ def render_manager_asset_contribution_chart(
         )
     )
     zero_rule = alt.Chart(pd.DataFrame({"x": [0.0]})).mark_rule(
-        color="#64748B",
+        color=theme.MUTED,
         opacity=0.65,
     ).encode(x="x:Q")
-    chart = (bars + zero_rule).properties(height=max(300, len(chart_data) * 30)).configure_view(strokeWidth=0)
-    st.altair_chart(chart, width="stretch")
+    chart = (bars + zero_rule).properties(height=max(300, len(chart_data) * 30))
+    st.altair_chart(theme.chart(chart), width="stretch", theme=None)
     st.caption("本图按收益额直接展示资产贡献与拖累；持仓规模结构在下方单独呈现。")
 
 
@@ -4319,9 +3642,7 @@ def render_manager_attribution_timeseries_chart(
         label = entity_labels.get(str(entity_id), str(entity_id))
         is_primary = str(entity_id) == str(primary_entity)
         trace_label = f"{label}（观察）" if is_primary else label
-        color = MANAGER_ATTRIBUTION_COLORS[
-            entity_index % len(MANAGER_ATTRIBUTION_COLORS)
-        ]
+        color = theme.SERIES[entity_index % len(theme.SERIES)]
         figure.add_trace(
             go.Scatter(
                 x=pd.to_datetime(entity_data["snapshot_date"], errors="coerce"),
@@ -4332,12 +3653,13 @@ def render_manager_attribution_timeseries_chart(
                 line={
                     "color": color,
                     "width": 3.6 if is_primary else 2.1,
-                    "dash": "solid",
+                    "dash": ("solid", "dash", "dot", "dashdot")[entity_index % 4],
                 },
                 marker={
                     "size": 9 if is_primary else 7,
+                    "symbol": ("circle", "square", "diamond", "triangle-up")[entity_index % 4],
                     "color": color,
-                    "line": {"color": "#FFFFFF", "width": 1.2},
+                    "line": {"color": theme.PAPER, "width": 1.2},
                 },
                 hoverinfo="skip",
             )
@@ -4380,15 +3702,10 @@ def render_manager_attribution_timeseries_chart(
     figure.update_layout(
         height=430,
         margin={"t": 66, "r": 22, "b": 62, "l": 70},
-        paper_bgcolor="rgba(0,0,0,0)",
-        plot_bgcolor="rgba(0,0,0,0)",
-        font={"family": "Microsoft YaHei, Arial, sans-serif", "color": "#4B5563"},
         hovermode="x unified",
         hoverdistance=-1,
         hoverlabel={
-            "bgcolor": "#FFFBF3",
-            "bordercolor": "#C7B27A",
-            "font": {"color": "#0D1B2A", "size": 13},
+            "font": {"size": 13},
             "namelength": -1,
         },
         legend={
@@ -4409,21 +3726,20 @@ def render_manager_attribution_timeseries_chart(
             "showspikes": True,
             "spikemode": "across",
             "spikesnap": "cursor",
-            "spikecolor": "#94A3B8",
+            "spikecolor": theme.MUTED,
             "spikethickness": 1,
         },
         yaxis={
             "title": value_title,
             "tickformat": axis_format,
             "rangemode": "normal" if metric.startswith("comprehensive_return") else "tozero",
-            "gridcolor": "#E3E8ED",
-            "zerolinecolor": "#94A3B8",
             "zerolinewidth": 1,
         },
     )
     st.plotly_chart(
-        figure,
+        theme.plotly(figure),
         width="stretch",
+        theme=None,
         config={"displayModeBar": False, "scrollZoom": False},
         key=chart_key,
     )
@@ -4455,17 +3771,8 @@ def render_manager_holding_treemap(
     if show_duration:
         st.caption("重仓券直接标注久期（年）。合并持仓按有效久期对应的正全价市值加权，悬停可查看覆盖率。缺失或非正久期显示为“—”。")
 
-    palette = [
-        "#1B3A5C",
-        "#2F7A6B",
-        "#B07A27",
-        "#6B5791",
-        "#3F70A3",
-        "#8C3A3A",
-        "#397A87",
-        "#755744",
-        "#536574",
-    ]
+    palette = theme.SERIES
+    st.caption("色块按投资品种区分，面积对应市值。悬停可查看带正负号的综合收益。")
     class_order = holdings.groupby("asset_class", dropna=False)["full_market_value"].sum().sort_values(ascending=False).index.tolist()
     color_map = {asset_class: palette[index % len(palette)] for index, asset_class in enumerate(class_order)}
     period_config = MANAGER_ATTRIBUTION_PERIODS[period_choice]
@@ -4633,7 +3940,9 @@ def render_manager_holding_treemap(
             values=values,
             branchvalues="total",
             customdata=hover_data,
-            marker={"colors": colors, "line": {"color": "#FFFBF3", "width": 2}},
+            marker={"colors": colors, "line": {"color": theme.PAPER, "width": 2}},
+            textfont=dict(color=theme.PAPER),
+            hoverlabel=dict(bgcolor=theme.PAPER, font_color=theme.NAVY, bordercolor=theme.BORDER),
             text=tile_labels if show_duration else None,
             texttemplate=tile_template,
             hovertemplate=(
@@ -4657,13 +3966,14 @@ def render_manager_holding_treemap(
     figure.update_layout(
         height=600 if show_duration else 520,
         margin={"t": 8, "r": 8, "b": 8, "l": 8},
-        paper_bgcolor="rgba(0,0,0,0)",
-        font={"family": "Microsoft YaHei, Arial, sans-serif", "color": "#FFFFFF", "size": 13},
-        uniformtext=None if show_duration else {"minsize": 10, "mode": "hide"},
+        paper_bgcolor=theme.PAPER,
+        font={"family": theme.FONT, "color": theme.PAPER, "size": 13},
+        uniformtext={"minsize": 10, "mode": "hide"},
     )
     st.plotly_chart(
         figure,
         width="stretch",
+        theme=None,
         config={"displayModeBar": False, "scrollZoom": False},
         key=chart_key,
     )
@@ -4706,8 +4016,7 @@ def render_manager_exited_holdings(
                 ],
                 comparison_mode=SNAPSHOT_COMPARISON_MODE,
             ),
-            width="stretch",
-            hide_index=True,
+            **theme.TABLE_OPTIONS,
             key=table_key,
         )
 
@@ -4781,7 +4090,6 @@ def render_manager_attribution_tab(
     )
 
     detail_summary = summary[summary["attribution_entity_id"].eq(primary_entity)].iloc[0]
-    tone = "external" if detail_summary["attribution_scope"] == "委外" else "internal"
     full_rank = pd.to_numeric(summary[income_metric], errors="coerce").rank(
         method="min",
         ascending=False,
@@ -4796,39 +4104,25 @@ def render_manager_attribution_tab(
     st.markdown(f"#### 主体详情｜{entity_labels.get(primary_entity, primary_entity)}")
     render_kpi_grid(
         [
-            {"label": "当前市值", "value": amount(float(detail_summary["full_market_value"])), "tone": tone},
+            {"label": "当前市值", "value": amount(float(detail_summary["full_market_value"]))},
             {
                 "label": f"{short_label}综合收益",
                 "value": signed_amount(period_income),
-                "tone": "positive" if period_income >= 0 else "negative",
+                "tone": theme.return_tone(period_income),
             },
             {
                 "label": f"{short_label}综合收益率",
-                "value": pct(period_return),
+                "value": f"{period_return:+.2%}" if np.isfinite(period_return) else "—",
                 "delta": f"资金占用 {amount(float(detail_summary[capital_metric]))}",
-                "tone": tone,
+                "tone": theme.return_tone(period_return),
             },
-            {"label": "全板块贡献排名", "value": rank_label, "delta": "按综合收益额", "tone": tone},
+            {"label": "全板块贡献排名", "value": rank_label, "delta": "按综合收益额"},
             {
                 "label": "估算净配置变化",
                 "value": signed_amount(estimated_flow),
                 "delta": f"较 {prior_snapshot} 月末" if prior_snapshot else "暂无月末基准",
-                "delta_tone": (
-                    "positive"
-                    if np.isfinite(estimated_flow) and estimated_flow >= 0
-                    else "negative"
-                    if np.isfinite(estimated_flow)
-                    else ""
-                ),
-                "tone": (
-                    "positive"
-                    if np.isfinite(estimated_flow) and estimated_flow >= 0
-                    else "negative"
-                    if np.isfinite(estimated_flow)
-                    else tone
-                ),
             },
-            {"label": "资产数量", "value": f"{int(detail_summary['asset_count']):,}", "tone": tone},
+            {"label": "资产数量", "value": f"{int(detail_summary['asset_count']):,}"},
         ],
         grid_class="kpi-grid-attribution",
     )
@@ -4908,8 +4202,7 @@ def render_manager_asset_details(
                 ],
                 comparison_mode=period_choice,
             ),
-            width="stretch",
-            hide_index=True,
+            **theme.TABLE_OPTIONS,
             key=table_key,
         )
 
@@ -5011,7 +4304,6 @@ def main() -> None:
         if st.button("刷新数据"):
             cached_load.clear()
             st.rerun()
-        sidebar_nav()
 
     if errors:
         st.error("数据校验未通过，已停止分析。")
@@ -5019,7 +4311,7 @@ def main() -> None:
             st.write(f"- {error}")
         if not validation.empty:
             with st.expander(f"数据校验明细（{len(validation):,} 行）", expanded=False):
-                st.dataframe(format_table(validation, precision="source"), width="stretch", hide_index=True)
+                st.dataframe(format_table(validation, precision="source"), **theme.TABLE_OPTIONS)
         st.stop()
 
     if runtime_missing_columns:
@@ -5098,6 +4390,7 @@ def main() -> None:
         if st.button("重置账户筛选"):
             st.session_state["reset_filters"] = True
             st.rerun()
+        sidebar_nav()
 
     current_snapshot_status = status_by_snapshot.get(current_month, SNAPSHOT_STATUS_INTERIM)
     if "source_kind" in data and data["source_kind"].eq("monthly_monitor").any():
@@ -5183,8 +4476,8 @@ def main() -> None:
     render_kpi_grid(
         [
             {"label": "时点市值", "value": amount(current_mv), "delta": signed_amount(current_mv - prior_mv)},
-            {"label": f"{period_label}财务收益", "value": amount(current_fin)},
-            {"label": f"{period_label}综合收益", "value": amount(current_comp)},
+            {"label": f"{period_label}财务收益", "value": signed_amount(current_fin), "tone": theme.return_tone(current_fin)},
+            {"label": f"{period_label}综合收益", "value": signed_amount(current_comp), "tone": theme.return_tone(current_comp)},
             {"label": capital_label, "value": amount(current_capital)},
             {"label": "快照行数", "value": f"{len(current_slice):,}"},
         ]
@@ -5197,7 +4490,7 @@ def main() -> None:
 
     section_anchor("charts-overview")
     st.subheader("图表总览")
-    show_block_note("左图用柱展示各数据时点全组合规模、用红色点线展示正回购融资余额；右图用柱展示当月截至对应时点的收益，用折线+点展示年初以来累计收益。")
+    show_block_note("左图的市值看左轴，正回购融资看右轴。右图每组左柱和虚线圆点表示财务收益，右柱和实线菱形表示综合收益。柱和点按盈亏着色，悬停查看时点数值。")
     render_monthly_trends(data, comparison_mode)
 
     st.divider()
@@ -5214,6 +4507,7 @@ def main() -> None:
         scale_income_label = "本月综合收益"
         scale_baseline_label = "上月市值"
     show_block_note(
+        "收益按正负着色，回购与融资单列为灰蓝。规模变化用深蓝（增加）与浅蓝（减少）表示。"
         f"本表不分账户，直接按投资品种汇总；股权/不动产相关品种用资产主题标明并强制纳入图表；右侧净规模变化 = 时点市值 - {scale_baseline_label} - {scale_income_label}，用于近似识别真实增减仓或资金进出。"
     )
     asset_class_display = asset_class_summary.sort_values("comprehensive_income_mtd_current", ascending=False)
@@ -5278,8 +4572,7 @@ def main() -> None:
                 ],
                 comparison_mode=comparison_mode,
             ),
-            width="stretch",
-            hide_index=True,
+            **theme.TABLE_OPTIONS,
         )
     render_asset_return_completion(data, current_month)
 
@@ -5342,7 +4635,7 @@ def main() -> None:
     section_anchor("account-overview")
     st.subheader("账户层：规模变化与收益贡献")
     show_block_note(
-        f"本表用于回答哪个账户收益效率更高；左图展示综合收益率，右图展示财务收益率；tooltip 保留收益额、规模变化和资金占用；收益率 = {period_label}收益 / {capital_label}。"
+        f"左图为综合收益率，右图为财务收益率。虚线是公司成本率，柱色仅表示收益正负。收益率 = {period_label}收益 / {capital_label}。"
     )
     account_display = account_summary.sort_values("full_market_value_delta", ascending=False)
     account_chart_labels = ordered_account_labels(account_summary["account_bucket"].tolist(), include_remaining=False)
@@ -5361,7 +4654,7 @@ def main() -> None:
             empty_message="当前账户暂无可展示的综合收益率。",
             label_order=account_chart_labels,
             threshold_lines=[
-                {"label": "资金成本率 3.41%", "value": FUNDING_COST_RATE, "color": "#C9A84C"},
+                {"label": "资金成本率 3.41%", "value": FUNDING_COST_RATE, "color": theme.NAVY},
             ],
             threshold_color_value=FUNDING_COST_RATE,
             show_value_labels=True,
@@ -5379,7 +4672,7 @@ def main() -> None:
             empty_message="当前账户暂无可展示的财务收益率。",
             label_order=account_chart_labels,
             threshold_lines=[
-                {"label": "有效成本率 3.26%", "value": EFFECTIVE_COST_RATE, "color": "#2F6B4F"},
+                {"label": "有效成本率 3.26%", "value": EFFECTIVE_COST_RATE, "color": theme.NAVY},
             ],
             threshold_color_value=EFFECTIVE_COST_RATE,
             show_value_labels=True,
@@ -5409,8 +4702,7 @@ def main() -> None:
                 ],
                 comparison_mode=comparison_mode,
             ),
-            width="stretch",
-            hide_index=True,
+            **theme.TABLE_OPTIONS,
         )
 
     section_anchor("duration-overview")
@@ -5445,8 +4737,7 @@ def main() -> None:
                     ],
                     comparison_mode=comparison_mode,
                 ),
-                width="stretch",
-                hide_index=True,
+                **theme.TABLE_OPTIONS,
             )
 
     section_anchor("mandate-overview")
@@ -5475,8 +4766,7 @@ def main() -> None:
                 ],
                 comparison_mode=comparison_mode,
             ),
-            width="stretch",
-            hide_index=True,
+            **theme.TABLE_OPTIONS,
         )
 
     section_anchor("account-class-breakdown")
@@ -5512,8 +4802,7 @@ def main() -> None:
                 ],
                 comparison_mode=comparison_mode,
             ),
-            width="stretch",
-            hide_index=True,
+            **theme.TABLE_OPTIONS,
         )
 
     st.divider()
@@ -5527,14 +4816,15 @@ def main() -> None:
     with st.expander(f"财务收益与综合收益差异（{len(diff_table):,} 行）", expanded=False):
         show_block_note(f"金额为当前数据时点源表逐行加总，采用{period_label}口径。")
         st.dataframe(
-            diff_table.style.format({"金额(亿)": "{:,.2f}"}, na_rep="—"),
-            width="stretch",
-            hide_index=True,
+            diff_table.style.format({"金额(亿)": "{:+,.2f}"}, na_rep="—").map(
+                theme.return_cell, subset=(diff_table.index[:2], ["金额(亿)"])
+            ),
+            **theme.TABLE_OPTIONS,
         )
 
     with st.expander("源数据核对"):
         st.caption("源数据核对页保留 4 位小数，便于和原始宽表汇总结果复核。")
-        st.dataframe(format_table(validation, precision="source"), width="stretch", hide_index=True)
+        st.dataframe(format_table(validation, precision="source"), **theme.TABLE_OPTIONS)
 
 
 if __name__ == "__main__":

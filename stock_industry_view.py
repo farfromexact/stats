@@ -4,12 +4,14 @@ from html import escape
 import plotly.graph_objects as go
 import streamlit as st
 
+import portfolio_theme as theme
 from company_stock_holdings import UNMAPPED_INDUSTRY
 from stock_industry_concentration import (
     BOOKS, SCOPES, concentration_rows, concentration_distribution, industry_stock_details, industry_top_holdings,
 )
 
-COLORS = dict(zip(BOOKS, ["#1c3e60", "#ae7e27", "#2d7e70", "#8c8894"]))
+COLORS = dict(zip(BOOKS, [theme.NAVY, theme.BLUE_MID, theme.SERIES[1], theme.FUNDING]))
+PATTERNS = dict(zip(BOOKS, ["", "/", ".", "x"]))
 
 
 def _heatmap_holdings(rows, scope, pivot):
@@ -58,31 +60,33 @@ def render_stock_industry_concentration(data, snapshot_date):
         fig.add_trace(go.Bar(
             name=book, y=order, x=part.selected_share if ratio else part.market_value,
             orientation="h", marker_color=COLORS[book],
+            marker_pattern=dict(shape=PATTERNS[book], fillmode="overlay", fgcolor=theme.PAPER, solidity=.18),
             customdata=part[["market_value", "selected_share", "company_share", "portfolio_share"]].to_numpy(),
             hovertemplate="%{y}<br>市值 %{customdata[0]:.2f} 亿<br>占所选范围 %{customdata[1]:.2%}<br>占公司股票 %{customdata[2]:.2%}<br>占本组合 %{customdata[3]:.2%}<extra>%{fullData.name}</extra>",
         ))
-    fig.update_layout(barmode="stack", height=max(430, 25 * len(order)), margin=dict(l=5, r=15, t=35, b=10), legend=dict(orientation="h", y=1.1), clickmode="event+select")
-    fig.update_yaxes(autorange="reversed", categoryorder="array", categoryarray=order)
-    fig.update_xaxes(tickformat=".0%" if ratio else ".1f", title=unit)
+    chart_layout = dict(height=max(430, 25 * len(order)), margin=dict(l=94, r=18, t=62, b=58))
+    fig.update_layout(**chart_layout, barmode="stack", clickmode="event+select",
+                      legend=dict(orientation="h", traceorder="normal", y=1.02, yanchor="bottom"))
+    fig.update_yaxes(autorange="reversed", automargin=True, categoryorder="array", categoryarray=order)
+    fig.update_xaxes(tickformat=".0%" if ratio else ".1f", title=unit, automargin=True)
     chart_cols = st.columns([1.3, 1])
     chart_cols[0].markdown("#### 行业集中度来源")
-    event = chart_cols[0].plotly_chart(fig, width="stretch", key="industry-concentration-bar", on_select="rerun", selection_mode="points")
+    event = chart_cols[0].plotly_chart(theme.plotly(fig), width="stretch", theme=None, key="industry-concentration-bar", on_select="rerun", selection_mode="points")
 
     chart_cols[1].markdown("#### 各组合内部行业占比")
     pivot = dist.pivot(index="industry", columns="portfolio", values="portfolio_share").reindex(index=order, columns=present_books).fillna(0)
     heat = go.Figure(go.Heatmap(
-        z=pivot.to_numpy(), x=present_books, y=order, colorscale="Blues", zmin=0,
+        z=pivot.to_numpy(), x=present_books, y=order, colorscale=theme.BLUES, zmin=0, xgap=1, ygap=1,
         text=pivot.map(lambda value: f"{value:.1%}").to_numpy(), texttemplate="%{text}",
         customdata=_heatmap_holdings(rows, scope, pivot),
         hovertemplate="<b>%{y} · %{x}</b><br>占该组合股票市值 %{z:.2%}<br><br>%{customdata}<extra></extra>",
-        hoverlabel=dict(align="left", bgcolor="white", font=dict(color="#1c3e60")),
-        colorbar=dict(tickformat=".0%"),
+        colorbar=dict(tickformat=".0%", thickness=14, outlinewidth=0),
     ))
-    heat.update_layout(height=max(430, len(order) * 25), margin=dict(l=5, r=10, t=70, b=10))
+    heat.update_layout(**chart_layout)
     heat.update_yaxes(autorange="reversed", automargin=True)
-    heat.update_xaxes(automargin=True)
-    chart_cols[1].plotly_chart(heat, width="stretch", key="industry-concentration-heatmap")
-    st.caption("每列以该组合股票市值为分母，合计 100%。悬停查看该组合在该行业的前 5 大持仓、市值及占组合股票市值的比例。")
+    heat.update_xaxes(automargin=True, side="top")
+    chart_cols[1].plotly_chart(theme.plotly(heat), width="stretch", theme=None, key="industry-concentration-heatmap")
+    st.caption("左图颜色和纹理区分组合。右图蓝色越深，占比越高，每列按该组合股票市值计算，合计 100%。悬停查看该组合在该行业的前 5 大持仓、市值及占组合股票市值的比例。")
 
     points = event.selection.points if event else []
     clicked = points[-1].get("y") if points else None
@@ -98,7 +102,7 @@ def render_stock_industry_concentration(data, snapshot_date):
         "market_value": "市值（亿）", "industry_share": "占所选行业", "selected_share": "占所选股票范围",
     })
     with st.expander(f"{industry}持仓明细（{len(detail):,} 条）", expanded=False):
-        st.dataframe(detail, hide_index=True, width="stretch", column_config={
+        st.dataframe(detail, **theme.TABLE_OPTIONS, column_config={
             "市值（亿）": st.column_config.NumberColumn(format="%.3f"),
             "占所选行业": st.column_config.NumberColumn(format="percent"),
             "占所选股票范围": st.column_config.NumberColumn(format="percent"),

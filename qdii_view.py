@@ -5,6 +5,7 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
+import portfolio_theme as theme
 import qdii
 
 
@@ -17,9 +18,12 @@ def _pct(value):
     return f"{value:.2%}" if pd.notna(value) else "—"
 
 
-def _income(value):
-    tone = "loss" if value < 0 else "gain"
-    return f'<span class="{tone}">{value * 10000:+,.1f}</span>'
+def _income(value, *, rate=False):
+    if pd.isna(value):
+        return '<span class="pf-missing">—</span>'
+    tone = "loss" if value < 0 else "gain" if value > 0 else ""
+    text = f"{value:+.2%}" if rate else f"{value * 10000:+,.1f}"
+    return f'<span class="{tone}">{text}</span>'
 
 
 def _trustee_label(name):
@@ -38,13 +42,13 @@ def _summary(name, rows):
         width = max(value, 0) / gross if gross else 0
         bars.append(f'<i class="{style}" style="width:{width:.5%}" title="{group} {value:.3f} 亿"></i>')
         legend.append(f'<div><i class="{style}"></i>{group}<b>{value:.2f}</b></div>')
-    color = TRUSTEE_COLORS.get(name, "#646977")
+    color = TRUSTEE_COLORS.get(name, theme.NAVY)
     return f"""
     <div class="q-card q-summary" style="border-top-color:{color}">
       <div class="q-head"><strong>{_trustee_label(name)}</strong><span>股票仓位 {_pct(info['weight'])}</span></div>
       <div class="q-value">{info['value']:,.2f} <small>亿</small></div>
       <div class="q-pair"><span>综合收益（万）<b>{_income(info['income'])}</b></span>
-        <span>综合收益率<b>{_pct(info['rate'])}</b></span></div>
+        <span>综合收益率<b>{_income(info['rate'], rate=True)}</b></span></div>
       <div class="q-bar">{''.join(bars)}</div><div class="q-legend">{''.join(legend)}</div>
       <div class="q-foot">其他及调节 {allocation.get('其他及调节', 0) * 10000:+,.1f} 万</div>
     </div>"""
@@ -90,7 +94,7 @@ def _ranking(positions, segment):
         for trustee, color in TRUSTEE_COLORS.items():
             amount = row[trustee]
             if pd.notna(amount) and amount > 0:
-                pieces.append(f'<i style="width:{amount / largest:.5%};background:{color}"></i>')
+                pieces.append(f'<i title="{trustee} {amount*10000:,.2f} 万" style="width:{amount / largest:.5%};background:{color}"></i>')
                 holders.append(f"{trustee} {amount*10000:,.2f} 万")
         name = escape(str(row["name"]))
         code = escape(str(row.security))
@@ -124,7 +128,7 @@ def dashboard_html(rows, exclude, positions):
       <div class="q-grid">{''.join(cards)}</div>
       <div class="q-foot">配置条按四类资产正市值构成绘制，金额单位为亿元。股票仓位按直接股票市值占账户净额计算。</div>
       {_special_strip(rows, exclude)}
-      <div class="q-head q-heading"><strong>直接持仓</strong><div>{legend}</div></div>
+      <div class="q-head q-heading"><strong>直接持仓</strong><div><span class="q-note">色段表示受托机构，盈亏看综合收益列</span>{legend}</div></div>
       <div class="q-grid">{charts}</div>
       <div class="q-foot">各榜独立按市值排序，点击券名查看受托机构和持仓金额。收益包含同代码已退出账户的期间收益。久期仅采用源表有效正值。</div>
     </section>"""
@@ -154,17 +158,19 @@ def render_qdii(snapshot, date_label, comparison_mode):
         detail[amounts] *= 10000
         detail.columns = ["分组", "证券名称", "代码", "市值", "综合收益", "久期（年）", *qdii.TRUSTEES]
         st.caption("金额单位为万元。仅列当前正市值持仓，股票型基金、股权基金归入基金，不穿透至个股。")
-        st.dataframe(detail.style.format(precision=2, thousands=",", na_rep="—"), hide_index=True, width="stretch")
+        styled = detail.style.format({"综合收益": "{:+,.2f}"}, precision=2, thousands=",", na_rep="—")
+        st.dataframe(theme.style_table(styled, ["综合收益"]), **theme.TABLE_OPTIONS)
         st.download_button("下载持仓明细（万元）", detail.to_csv(index=False).encode("utf-8-sig"),
                            file_name=f"QDII-{snapshot.snapshot_date.iloc[0]}-{trustee}-{'剔除两股' if exclude else '全部'}.csv")
     with st.expander("账户范围与收益核对", expanded=False):
         st.caption("综合收益率为期间综合收益除以源表同期平均资金占用，未年化。账户净额包含应收、费用等调整。剔除两股后为重算结果。")
         audit = filtered.groupby(["trustee", "fund_book_name"], as_index=False)[["full_market_value", "income", "capital"]].sum()
         audit.columns = ["受托机构", "QDII 账簿", "市值（亿）", "综合收益（亿）", "平均占用（亿）"]
-        st.dataframe(audit, hide_index=True, width="stretch")
+        styled = audit.style.format({"综合收益（亿）": "{:+,.4f}"}, precision=4, thousands=",", na_rep="—")
+        st.dataframe(theme.style_table(styled, ["综合收益（亿）"]), **theme.TABLE_OPTIONS)
         if not excluded.empty:
             st.caption("以下同机构记录未纳入 QDII。空账簿名按未归属记录保留。")
             excluded["fund_book_name"] = excluded.fund_book_name.fillna("").replace("", "未标注账簿")
             outside = excluded.groupby(["trustee", "fund_book_name"], as_index=False).full_market_value.sum()
             outside.columns = ["受托机构", "排除账簿", "市值（亿）"]
-            st.dataframe(outside, hide_index=True, width="stretch")
+            st.dataframe(outside, **theme.TABLE_OPTIONS)

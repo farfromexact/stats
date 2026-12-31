@@ -5,6 +5,7 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 
+import portfolio_theme as theme
 from outsourced_funding import adjust_outsourced_funding_capital
 
 
@@ -166,13 +167,19 @@ def render_peer_income_trend(selected, order, period, view_choice):
     plot_data["_gap"] = plot_data[metric].isna().groupby(plot_data["attribution_entity_id"]).cumsum()
     plot_data["_segment"] = plot_data["attribution_entity_id"].astype(str) + "::" + plot_data["_gap"].astype(str)
     focus = alt.selection_point(fields=["attribution_entity_name"], bind="legend")
+    colors = [theme.SERIES[i % len(theme.SERIES)] for i in range(len(order))]
+    dashes = [theme.DASHES[(i + i // len(theme.SERIES)) % len(theme.DASHES)] for i in range(len(order))]
+    legend = alt.Legend(orient="top", columns=4, labelLimit=165, symbolType="stroke",
+                        symbolSize=460, symbolStrokeWidth=2.5)
     chart = alt.Chart(plot_data).mark_line(point=alt.OverlayMarkDef(size=65), strokeWidth=2.5).encode(
         x=alt.X("snapshot_date:T", title=None, axis=alt.Axis(format="%Y-%m-%d", labelAngle=-35, values=sorted(plot_data["snapshot_date"].unique()))),
         y=alt.Y(f"{metric}:Q", title=label + ("（对称对数刻度）" if is_return else "(亿，对称对数刻度)"), scale=alt.Scale(type="symlog", constant=0.01 if is_return else 1), axis=alt.Axis(format=".1%" if is_return else ",.1f")),
         color=alt.Color("attribution_entity_name:N", title=None, sort=order, scale=alt.Scale(
             domain=order,
-            range=["#1B3A5C", "#2F7A6B", "#B78021", "#8056A3", "#B54A50", "#297A9B", "#626E2F", "#A65D2A", "#89576A", "#4C63A6", "#4E8172", "#6F6254"],
-        ), legend=alt.Legend(orient="top", columns=4, labelLimit=220)),
+            range=colors,
+        ), legend=legend),
+        strokeDash=alt.StrokeDash("attribution_entity_name:N", title=None, sort=order,
+                                  scale=alt.Scale(domain=order, range=dashes), legend=legend),
         detail="_segment:N",
         opacity=alt.condition(focus, alt.value(1), alt.value(.15)),
         tooltip=[
@@ -182,10 +189,10 @@ def render_peer_income_trend(selected, order, period, view_choice):
             alt.Tooltip(f"comprehensive_return_{period}:Q", title=f"{period.upper()}综合收益率", format=".2%"),
             alt.Tooltip(f"avg_capital_{period}:Q", title="同期平均资金占用(亿)", format=",.4f"),
         ],
-    ).add_params(focus).properties(height=350).configure_view(strokeWidth=0)
-    st.altair_chart(chart, width="stretch")
+    ).add_params(focus).properties(height=350)
+    st.altair_chart(theme.chart(chart), width="stretch", theme=None)
     st.caption(
-        "默认显示本组全部主体；点击图例可高亮。纵轴压缩极端值，悬停保留实际收益和分母。"
+        "颜色和线型区分主体，点击图例可高亮。纵轴压缩极端值，悬停保留实际收益和分母。"
         + ("各点为当月累计收益，临时点为月内截至当日，不能当作完整月份收益。" if period == "mtd" else "各点为年初至该时点累计收益。")
     )
 
@@ -258,7 +265,8 @@ def render_position_peer_comparison(rows, current_snapshot, board, include_inter
         alt.Tooltip("prior_investment_value:Q", title="对比期投资持仓市值(亿)", format=",.2f"),
     ]
     largest = max(float(selected[metric].abs().max()) if selected[metric].notna().any() else 0, .01)
-    color_scale = alt.Scale(type="symlog", constant=1, domain=[-largest, 0, largest], range=["#963F3D", "#F4F3EE", "#2F7A6B"])
+    color_scale = alt.Scale(type="symlog", constant=1, domain=[-largest, 0, largest],
+                            range=[theme.BLUE_MID, theme.BLUES[0], theme.NAVY])
     darkness = np.log1p(selected[metric].abs()) / np.log1p(largest)
     selected["_value_label"] = np.select(
         [selected["investment_value"].isna(), selected[metric].isna()],
@@ -266,27 +274,40 @@ def render_position_peer_comparison(rows, current_snapshot, board, include_inter
         default=selected[metric].map(lambda v: f"{v:+.2f}"),
     )
     selected["_label_color"] = np.where(
-        selected["investment_value"].isna(),
-        "#7C8796",
-        np.where(darkness > .55, "#FFFFFF", "#1B3A5C"),
+        selected[metric].notna() & selected[metric].gt(0) & (darkness > .65),
+        theme.PAPER, theme.INK,
     )
-    base = alt.Chart(selected).encode(
-        x=alt.X("_date_label:N", title=None, sort=sorted(selected["_date_label"].unique()), axis=alt.Axis(labelAngle=-45, labelOverlap=False, labelLimit=160)),
+    # Vega drops null quantitative marks before applying a conditional fill. Use a
+    # separate scale input so the original observation and CSV stay nullable.
+    base = alt.Chart(selected.assign(_shade=selected[metric].fillna(0))).encode(
+        x=alt.X("_date_label:N", title=None, sort=sorted(selected["_date_label"].unique()), axis=alt.Axis(labelAngle=-45, labelLimit=160)),
         y=alt.Y("attribution_entity_name:N", title=None, sort=order, axis=alt.Axis(labelLimit=260)),
     )
     cells = base.mark_rect(stroke="#FFFFFF", strokeWidth=2).encode(
-        color=alt.Color(f"{metric}:Q", title="规模变化(亿)", scale=color_scale, legend=alt.Legend(format="+,.2f")), tooltip=tooltip,
+        color=alt.condition(
+            f"isValid(datum.{metric})",
+            alt.Color("_shade:Q", title="规模变化(亿)", scale=color_scale, legend=alt.Legend(format="+,.2f")),
+            alt.value(theme.MISSING),
+        ), tooltip=tooltip,
     )
-    labels = base.mark_text(fontSize=11).encode(text="_value_label:N", color=alt.Color("_label_color:N", scale=None, legend=None), tooltip=tooltip)
-    chart = (cells + labels).resolve_scale(color="independent").properties(height=max(140, len(members) * 34)).configure_view(strokeWidth=0)
-    st.altair_chart(chart, width="stretch")
-    st.caption("规模为本组投资资产正市值，不含活期存款、货币类及买入返售。变化包含价格和归属调整，不等同于净买卖；颜色压缩极端值，数字为实际金额。")
+    labels = base.mark_text(fontSize=11).encode(
+        text=alt.condition(
+            f"width >= {len(dates) * 38}", "_value_label:N",
+            alt.value(alt.ExprRef(expr="!isValid(datum.market_value_change) ? '—' : "
+                                       "datum.market_value_change > 0 ? '+' : datum.market_value_change < 0 ? '−' : '0'")),
+        ),
+        color=alt.Color("_label_color:N", scale=None, legend=None),
+        tooltip=[alt.Tooltip("_value_label:N", title="变化或覆盖情况"), *tooltip],
+    )
+    chart = (cells + labels).resolve_scale(color="independent").properties(height=max(220, len(members) * 34 + 94))
+    st.altair_chart(theme.chart(chart), width="stretch", theme=None)
+    st.caption("深蓝（+）表示规模增加，浅蓝（−）表示减少。窄屏可悬停查看数值或缺失原因。规模为本组投资资产正市值，不含活期存款、货币类及买入返售。变化包含价格和归属调整，不等同于净买卖。")
     table = latest.set_index("attribution_entity_name").reindex(order).reset_index()[["attribution_entity_name", "baseline_snapshot_date", "prior_investment_value", "investment_value", "market_value_change"]].rename(columns={
         "attribution_entity_name": "主体", "baseline_snapshot_date": "对比正式月末", "prior_investment_value": "对比期规模(亿)",
         "investment_value": "本期规模(亿)", "market_value_change": "规模变化(亿)",
     })
     with st.expander(f"同类主体规模变化明细（{len(table):,} 行）", expanded=False):
-        st.dataframe(table.style.format({"对比期规模(亿)": "{:,.2f}", "本期规模(亿)": "{:,.2f}", "规模变化(亿)": "{:+,.2f}"}, na_rep="—"), hide_index=True, width="stretch")
+        st.dataframe(theme.style_table(table.style.format({"对比期规模(亿)": "{:,.2f}", "本期规模(亿)": "{:,.2f}", "规模变化(亿)": "{:+,.2f}"}, na_rep="—")), **theme.TABLE_OPTIONS)
     with st.expander("分组口径与完整数据"):
         st.caption("委外按受托方；委内按股票、权益产品、固收产品、固收直投分别计算。跨组主体仅统计对应资产；未能分配的共享现金收益及调节项不向各组摊派。产品包含基金、资管及非标计划，不做内部穿透。")
         export = selected.drop(columns=["_date_label", "_value_label", "_label_color"])
