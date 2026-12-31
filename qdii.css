@@ -1,6 +1,8 @@
-.qdii {color:#1b3a5c;font:14px/1.55 "Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+.qdii {container-type:inline-size;color:#1b3a5c;font:14px/1.55 "Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
 .qdii .q-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,285px),1fr));gap:12px}
 .qdii .q-card {container-type:inline-size;border:1px solid #ded6c8;background:#fffefa;border-radius:7px;padding:15px 17px;min-width:0}
+.qdii .q-summary {border-top-width:6px}
+.qdii .q-dot {display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:7px;vertical-align:middle}
 .qdii .q-head,.qdii .q-pair,.qdii .q-legend div,.qdii .q-strip {display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
 .qdii .q-head strong {font-size:17px}
 .qdii .q-head>span,.qdii .q-pair,.qdii .q-foot,.qdii .q-key {font-size:12px;color:#586c80}
@@ -8,26 +10,41 @@
 .qdii small {font-size:14px}
 .qdii .q-pair b {display:block;font-size:17px;color:#183858}
 .qdii .q-pair>span:last-child {text-align:right}
-.qdii .q-bar {display:flex;height:9px;border-radius:2px;overflow:hidden;margin:13px 0 9px}
+.qdii .q-bar {display:flex;height:26px;border-radius:2px;overflow:hidden;margin:13px 0 9px}
 .qdii .q-bar i {display:block}
-.qdii .q-legend {display:grid;grid-template-columns:1fr 1fr;gap:4px 16px;font-size:13px}
+.qdii .q-bonds {background:#6b54a3}
+.qdii .q-stocks {background:repeating-linear-gradient(135deg,#fff3 0 2px,transparent 2px 7px) #bf3f70}
+.qdii .q-funds {background:radial-gradient(#fffa 1px,transparent 1.2px) 0 0/6px 6px #383644}
+.qdii .q-cash {background:repeating-linear-gradient(0deg,#a6adb8 0 1px,#cbd0d7 1px 5px)}
+.qdii .q-legend {display:grid;grid-template-columns:1fr 1fr;gap:6px 16px;font-size:13px}
+.qdii .q-legend div {flex-wrap:nowrap;white-space:nowrap}
 .qdii .q-legend b {margin-left:auto}
-.qdii .q-legend i,.qdii .q-heading i {display:inline-block;height:9px;width:9px;border-radius:2px}
+.qdii .q-legend i {width:20px;height:12px;border-radius:2px;flex:none}
 .qdii .q-foot {margin-top:7px}
 .qdii .loss {color:#993e36}
 .qdii .gain {color:#186859}
 .qdii .q-strip {background:#fbf5e6;border-left:3px solid #b99141;margin-top:15px;padding:12px 16px;gap:10px 20px;font-size:13px}
 .qdii .q-heading {margin:18px 0 9px}
+.qdii .q-heading>div {display:flex;gap:6px 16px;flex-wrap:wrap}
 .qdii .q-heading span {white-space:nowrap;font-size:13px}
-.qdii .q-heading i {margin:0 6px 0 12px}
 .qdii .q-row {display:grid;grid-template-columns:minmax(0,1fr) 74px 74px;align-items:center;text-align:right;gap:4px;font-size:13px}
 .qdii .q-key {margin:12px 0 3px;padding-top:8px;border-top:1px solid #e9e6df;font-size:12px}
 .qdii .q-row>span:first-child {text-align:left;overflow-wrap:anywhere}
 .qdii details {padding:4px 0;border:none}
 .qdii summary {list-style:none;cursor:pointer}
 .qdii summary:hover,.qdii details[open] summary {background:#edf3f7}
-.qdii details .q-bar {grid-column:1/-1;height:26px;margin:0;background:#f2f4f5}
+.qdii details .q-bar {grid-column:1/-1;margin:0;background:#f2f4f5}
 .qdii details .q-foot {padding:7px;background:#eef3f6;overflow-wrap:anywhere}
+/* Keep four summary cards in pairs when only two or three 285px columns fit. */
+@container (582px <= width < 1176px) {
+  .qdii .q-grid:has(> .q-summary:nth-child(4)) {grid-template-columns:1fr 1fr}
+}
+@container (min-width:560px) {
+  .qdii .q-legend {display:flex;justify-content:space-between}
+}
+@container (max-width:240px) {
+  .qdii .q-legend {grid-template-columns:1fr}
+}
 @container (max-width:320px) {
   .qdii .q-row {grid-template-columns:minmax(0,1fr) 60px 62px;font-size:12px}
 }

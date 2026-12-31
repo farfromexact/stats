@@ -9,8 +9,8 @@ import qdii
 
 
 STYLES = Path(__file__).with_name("qdii.css")
-COLORS = {"债券": "#20486e", "股票": "#238373", "基金": "#bc8a3a", "现金及货基": "#95b3cb"}
-TRUSTEE_COLORS = dict(zip(qdii.TRUSTEES, ["#244e76", "#238373", "#be8e42"]))
+ASSET_STYLES = {"债券": "q-bonds", "股票": "q-stocks", "基金": "q-funds", "现金及货基": "q-cash"}
+TRUSTEE_COLORS = {"国寿富兰克林": "#2463b3", "太保投资香港": "#138452", "太平资产香港": "#e16b16"}
 
 
 def _pct(value):
@@ -22,20 +22,26 @@ def _income(value):
     return f'<span class="{tone}">{value * 10000:+,.1f}</span>'
 
 
+def _trustee_label(name):
+    if name not in TRUSTEE_COLORS:
+        return name
+    return f'<i class="q-dot" style="background:{TRUSTEE_COLORS[name]}"></i>{name}'
+
+
 def _summary(name, rows):
     info = qdii.overview(rows)
     allocation = info["allocation"]
-    gross = sum(max(allocation.get(group, 0), 0) for group in COLORS)
+    gross = sum(max(allocation.get(group, 0), 0) for group in ASSET_STYLES)
     bars, legend = [], []
-    for group, color in COLORS.items():
+    for group, style in ASSET_STYLES.items():
         value = allocation.get(group, 0)
         width = max(value, 0) / gross if gross else 0
-        bars.append(f'<i style="width:{width:.5%};background:{color}" title="{group} {value:.3f} 亿"></i>')
-        legend.append(f'<div><i style="background:{color}"></i>{group}<b>{value:.2f}</b></div>')
-    color = TRUSTEE_COLORS.get(name, "#162f49")
+        bars.append(f'<i class="{style}" style="width:{width:.5%}" title="{group} {value:.3f} 亿"></i>')
+        legend.append(f'<div><i class="{style}"></i>{group}<b>{value:.2f}</b></div>')
+    color = TRUSTEE_COLORS.get(name, "#646977")
     return f"""
-    <div class="q-card" style="border-top:3px solid {color}">
-      <div class="q-head"><strong>{name}</strong><span>股票仓位 {_pct(info['weight'])}</span></div>
+    <div class="q-card q-summary" style="border-top-color:{color}">
+      <div class="q-head"><strong>{_trustee_label(name)}</strong><span>股票仓位 {_pct(info['weight'])}</span></div>
       <div class="q-value">{info['value']:,.2f} <small>亿</small></div>
       <div class="q-pair"><span>综合收益（万）<b>{_income(info['income'])}</b></span>
         <span>综合收益率<b>{_pct(info['rate'])}</b></span></div>
@@ -111,8 +117,8 @@ def dashboard_html(rows, exclude, positions):
     if positions.segment.eq("其他股票").any():
         segments.append("其他股票")
     charts = "".join(_ranking(positions, segment) for segment in segments)
-    legend = "".join(f'<span><i style="background:{color}"></i>{name}</span>'
-                     for name, color in TRUSTEE_COLORS.items() if name in rows.trustee.values)
+    legend = "".join(f'<span>{_trustee_label(name)}</span>'
+                     for name in TRUSTEE_COLORS if name in rows.trustee.values)
     return f"""
     <section class="qdii">
       <div class="q-grid">{''.join(cards)}</div>

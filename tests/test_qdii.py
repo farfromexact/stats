@@ -2,6 +2,7 @@ import unittest
 from pathlib import Path
 
 import pandas as pd
+from lxml import html
 from streamlit.testing.v1 import AppTest
 
 import qdii
@@ -21,6 +22,24 @@ def holding(**values):
 
 
 class QdiiTest(unittest.TestCase):
+    def test_asset_legend_matches_segments_without_inflating_small_holdings(self):
+        data = pd.DataFrame([
+            holding(asset_class="金融债", full_market_value=70),
+            holding(asset_class="股票", full_market_value=19.75),
+            holding(asset_class="股票型基金", full_market_value=0.25),
+            holding(asset_class="活期存款", full_market_value=10),
+            holding(asset_class="其它", full_market_value=-6),
+        ])
+        rows, _ = qdii.split_books(data, True)
+        card = html.fromstring(qdii_view._summary("太保投资香港", rows))
+        segments = card.find_class("q-bar")[0].findall("i")
+        keys = card.find_class("q-legend")[0].findall("div/i")
+        self.assertEqual([key.tail for key in keys], ["债券", "股票", "基金", "现金及货基"])
+        self.assertEqual(len({key.get("class") for key in keys}), 4)
+        for segment, key, share in zip(segments, keys, [0.7, 0.1975, 0.0025, 0.1], strict=True):
+            self.assertEqual(segment.get("class"), key.get("class"))
+            self.assertIn(f"width:{share:.5%}", segment.get("style"))
+
     def test_scope_requires_both_book_and_mandate(self):
         data = pd.DataFrame([
             holding(), holding(mandate_type="委托国寿", fund_book_name="传统保险产品QDII（国寿委托专户）"),
