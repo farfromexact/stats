@@ -97,9 +97,10 @@ def render_stock_industry_concentration(data, snapshot_date):
         "_industry_code": "股票代码", "portfolio": "组合", "asset_name": "股票名称",
         "market_value": "市值（亿）", "industry_share": "占所选行业", "selected_share": "占所选股票范围",
     })
-    st.dataframe(detail, hide_index=True, width="stretch", column_config={
-        "市值（亿）": st.column_config.NumberColumn(format="%.3f"),
-        "占所选行业": st.column_config.NumberColumn(format="percent"),
-        "占所选股票范围": st.column_config.NumberColumn(format="percent"),
-    })
-    st.download_button("下载行业集中度明细 CSV", dist.to_csv(index=False).encode("utf-8-sig"), file_name=f"股票行业集中度-{snapshot_date}-{scope}.csv", key="industry-concentration-download")
+    with st.expander(f"{industry}持仓明细（{len(detail):,} 条）", expanded=False):
+        st.dataframe(detail, hide_index=True, width="stretch", column_config={
+            "市值（亿）": st.column_config.NumberColumn(format="%.3f"),
+            "占所选行业": st.column_config.NumberColumn(format="percent"),
+            "占所选股票范围": st.column_config.NumberColumn(format="percent"),
+        })
+        st.download_button("下载行业集中度明细 CSV", dist.to_csv(index=False).encode("utf-8-sig"), file_name=f"股票行业集中度-{snapshot_date}-{scope}.csv", key="industry-concentration-download")

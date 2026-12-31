@@ -192,7 +192,7 @@ class ManagerAttributionViewsTest(unittest.TestCase):
         )
 
         with (
-            patch("app.st.markdown") as markdown,
+            patch("app.st.expander") as expander,
             patch("app.st.caption") as caption,
             patch("app.st.dataframe") as dataframe,
         ):
@@ -203,7 +203,7 @@ class ManagerAttributionViewsTest(unittest.TestCase):
                 "manager-comparison-test",
             )
 
-        self.assertIn("较对比数据时点变化", markdown.call_args.args[0])
+        expander.assert_called_once_with("较对比数据时点变化（2 行）", expanded=False)
         self.assertIn("2026-06-30", caption.call_args.args[0])
         self.assertEqual(dataframe.call_args.kwargs["key"], "manager-comparison-test")
         display = dataframe.call_args.args[0].data
@@ -334,7 +334,7 @@ class ManagerAttributionViewsTest(unittest.TestCase):
         )
 
         with (
-            patch("app.st.markdown") as markdown,
+            patch("app.st.expander") as expander,
             patch("app.st.caption") as caption,
             patch("app.st.dataframe") as dataframe,
         ):
@@ -344,9 +344,28 @@ class ManagerAttributionViewsTest(unittest.TestCase):
                 table_key="manager-attribution-exited-test",
             )
 
-        self.assertIn("本月完全退出资产", markdown.call_args.args[0])
+        expander.assert_called_once_with("本月完全退出资产（1 项）", expanded=False)
         self.assertIn("不进入持仓面积图", caption.call_args.args[0])
         self.assertEqual(dataframe.call_count, 1)
+
+    def test_asset_details_start_collapsed_with_full_count_and_limited_rows(self):
+        detail = pd.DataFrame({
+            "asset_name": ["测试债券"] * 1333,
+            "asset_class": "政府债",
+            "account_bucket": "传统",
+            "full_market_value": 1.0,
+            "comprehensive_income_ytd": 0.1,
+            "avg_capital_ytd": 1.0,
+            "comprehensive_return_ytd": 0.1,
+            "asset_code": "001",
+            "trade_code": "001",
+            "source_rows": 1,
+        })
+        with patch("app.st") as st:
+            app_module.render_manager_asset_details(detail, app_module.YEAR_TO_DATE_MODE, "test-assets")
+        st.expander.assert_called_once_with("资产明细（1,333 条）", expanded=False)
+        self.assertIn("前 500 条", st.caption.call_args.args[0])
+        self.assertEqual(len(st.dataframe.call_args.args[0].data), 500)
 
 
 if __name__ == "__main__":

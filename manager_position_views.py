@@ -285,7 +285,8 @@ def render_position_peer_comparison(rows, current_snapshot, board, include_inter
         "attribution_entity_name": "主体", "baseline_snapshot_date": "对比正式月末", "prior_investment_value": "对比期规模(亿)",
         "investment_value": "本期规模(亿)", "market_value_change": "规模变化(亿)",
     })
-    st.dataframe(table.style.format({"对比期规模(亿)": "{:,.2f}", "本期规模(亿)": "{:,.2f}", "规模变化(亿)": "{:+,.2f}"}, na_rep="—"), hide_index=True, width="stretch")
+    with st.expander(f"同类主体规模变化明细（{len(table):,} 行）", expanded=False):
+        st.dataframe(table.style.format({"对比期规模(亿)": "{:,.2f}", "本期规模(亿)": "{:,.2f}", "规模变化(亿)": "{:+,.2f}"}, na_rep="—"), hide_index=True, width="stretch")
     with st.expander("分组口径与完整数据"):
         st.caption("委外按受托方；委内按股票、权益产品、固收产品、固收直投分别计算。跨组主体仅统计对应资产；未能分配的共享现金收益及调节项不向各组摊派。产品包含基金、资管及非标计划，不做内部穿透。")
         export = selected.drop(columns=["_date_label", "_value_label", "_label_color"])
