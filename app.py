@@ -22,6 +22,8 @@ import stock_industry_concentration as stock_industry_concentration_module
 import stock_industry_view as stock_industry_view_module
 import portfolio_theme as theme
 from portfolio_ui import render_detail, review_fragment
+import equity_property
+import equity_property_view
 import qdii
 import qdii_view
 import manager_attribution as manager_attribution_module
@@ -51,6 +53,8 @@ review_cache = importlib.reload(review_cache)
 # Refresh the aggregation before the view binds its functions on a Streamlit rerun.
 importlib.reload(stock_industry_concentration_module)
 importlib.reload(stock_industry_view_module)
+importlib.reload(equity_property)
+importlib.reload(equity_property_view)
 importlib.reload(qdii)
 importlib.reload(qdii_view)
 render_stock_industry_concentration = stock_industry_view_module.render_stock_industry_concentration
@@ -130,8 +134,6 @@ ACCOUNT_ORDER_PREFIX = [
 REPO_FINANCING_ASSET_CLASSES = {"正回购"}
 REVERSE_REPO_ASSET_CLASSES = {"逆回购", "买入返售"}
 FUNDING_ASSET_CLASSES = REPO_FINANCING_ASSET_CLASSES | REVERSE_REPO_ASSET_CLASSES
-EQUITY_THEME_KEYWORDS = ("股权", "长股投")
-REAL_ESTATE_THEME_KEYWORDS = ("不动产",)
 
 st.set_page_config(page_title="组合管理账户复盘 · Columbia", layout="wide")
 
@@ -803,12 +805,7 @@ def is_funding_asset_class(value: object) -> bool:
 
 
 def asset_class_theme(value: object) -> str:
-    label = str(value).strip()
-    if any(keyword in label for keyword in REAL_ESTATE_THEME_KEYWORDS):
-        return "不动产"
-    if any(keyword in label for keyword in EQUITY_THEME_KEYWORDS):
-        return "股权"
-    return "常规品种"
+    return equity_property.asset_class_theme(value)
 
 
 def enrich_asset_class_display(summary: pd.DataFrame) -> pd.DataFrame:
@@ -888,6 +885,7 @@ def sidebar_nav() -> None:
         <a class="sidebar-nav-button" href="#overview">总体表现</a>
         <a class="sidebar-nav-button" href="#charts-overview">图表总览</a>
         <a class="sidebar-nav-button" href="#asset-class-overview">投资品种图表/表格</a>
+        <a class="sidebar-nav-button" href="#equity-property">股权与不动产</a>
         <a class="sidebar-nav-button" href="#equity-dashboard">股票专项看板</a>
         <a class="sidebar-nav-button" href="#company-stock-holdings">公司股票持仓排名</a>
         <a class="sidebar-nav-button" href="#stock-industry-concentration">股票行业集中度</a>
@@ -4550,7 +4548,8 @@ def main() -> None:
         scale_baseline_label = "上月市值"
     show_block_note(
         "收益按正负着色，回购与融资单列为灰蓝。规模变化用深蓝（增加）与浅蓝（减少）表示。"
-        f"本表不分账户，直接按投资品种汇总；股权/不动产相关品种用资产主题标明并强制纳入图表；右侧净规模变化 = 时点市值 - {scale_baseline_label} - {scale_income_label}，用于近似识别真实增减仓或资金进出。"
+        "按全账户汇总，股权和不动产按 2026 年 11 月总表分类，六个品种均纳入图表。"
+        f"右侧净规模变化 = 时点市值 - {scale_baseline_label} - {scale_income_label}，可能包含品种重分类等影响。"
     )
     asset_income_metric, asset_income_title, asset_income_value_title = income_chart_config(
         comparison_mode,
@@ -4620,6 +4619,16 @@ def main() -> None:
 
     render_detail(f"投资品种规模与收益明细（{len(asset_class_summary):,} 行）", draw_asset_class, key="detail-asset-class")
     render_asset_return_completion(data, current_month)
+
+    st.divider()
+
+    section_anchor("equity-property")
+    st.subheader("股权与不动产")
+    equity_property_view.render_equity_property(
+        equity_property.report_rows(data, comparison_mode == YEAR_TO_DATE_MODE),
+        current_month, comparison_mode, prior_month,
+        asset_class_summary.groupby("asset_theme").full_market_value_delta.sum(min_count=1),
+    )
 
     st.divider()
 
