@@ -57,11 +57,16 @@ app.render_asset_return_completion(data, "2027-01-07")
             self.assertFalse(view.exception)
             self.assertEqual(view.radio[0].value, year)
             self.assertIn(date, view.caption[0].value)
+            self.assertFalse(view.expander[0].proto.expanded)
+            self.assertEqual(len(view.dataframe), 0)
+            view.session_state["detail-plan-totals"] = True
+            view.run()
+            self.assertFalse(view.exception)
             totals = view.dataframe[0].value.iloc[-1]
             self.assertAlmostEqual(totals["年度计划综合收益(亿)"], target)
             self.assertAlmostEqual(totals["当前YTD综合收益(亿)"], income)
             self.assertAlmostEqual(totals["收益金额完成率"], income / target)
-            self.assertFalse(view.expander[0].proto.expanded)
+            view.session_state["detail-plan-totals"] = False
 
         with patch.object(app, "ASSET_RETURN_PLAN_DIR", self.root):
             view.run()

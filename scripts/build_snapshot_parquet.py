@@ -13,6 +13,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from config import DATA_DIR
+from review_cache import precompute_review
 from portfolio_data import (
     PARQUET_MANIFEST_VERSION,
     SNAPSHOT_STATUS_INTERIM,
@@ -183,6 +184,7 @@ def build_snapshot_parquet(data_dir: Path = DATA_DIR, output_dir: Path | None = 
         json.dumps(manifest, ensure_ascii=False, indent=2, sort_keys=True),
         encoding="utf-8",
     )
+    precompute_review(output_dir)
     return manifest_path
 
 

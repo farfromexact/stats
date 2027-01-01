@@ -8,6 +8,9 @@ from unittest import mock
 import pandas as pd
 
 import portfolio_data
+import review_cache
+import manager_attribution
+import strategy_books
 from config import FIELD_MAP, NUMERIC_COLUMNS, REQUIRED_FIELDS
 from portfolio_data import (
     SNAPSHOT_STATUS_INTERIM,
@@ -76,6 +79,69 @@ class ParquetSnapshotLoaderTest(unittest.TestCase):
         self.assertEqual(manifest["snapshots"][0]["parquet_file"], "2026-06-30.parquet")
         self.assertRegex(manifest["snapshots"][0]["parquet_file_hash"], r"^[0-9a-f]{64}$")
 
+    def test_review_cache_is_built_at_import_and_keeps_manager_adjustments_separate(self):
+        folder = build_snapshot_parquet(self.data_dir).parent
+        data, validation, errors = load_snapshots(self.data_dir)
+        self.assertFalse(errors)
+        expected = strategy_books.assign_strategy_book_columns(data)
+        manager = manager_attribution.build_manager_attribution_rows(expected)
+        with (
+            mock.patch.object(strategy_books, "assign_strategy_book_columns", side_effect=AssertionError),
+            mock.patch.object(manager_attribution, "build_manager_attribution_rows", side_effect=AssertionError),
+        ):
+            classified, updates = review_cache.prepare_review(data, validation, folder)
+        restored = review_cache.with_columns(classified, updates)
+        pd.testing.assert_frame_equal(classified, expected, check_exact=True)
+        pd.testing.assert_frame_equal(restored, manager, check_exact=True)
+        self.assertNotIn("attribution_entity_id", classified)
+
+    def test_review_cache_rejects_old_files_changed_rules_and_corruption(self):
+        folder = build_snapshot_parquet(self.data_dir).parent
+        cache = folder / review_cache.CACHE_NAME
+        first = cache.read_bytes()
+        self.write_snapshot(3.0)
+        build_snapshot_parquet(self.data_dir)
+        data, validation, errors = load_snapshots(self.data_dir)
+        self.assertFalse(errors)
+        expected = strategy_books.assign_strategy_book_columns(data)
+        for reason in ("different source", "different rule", "damaged cache"):
+            with self.subTest(reason=reason):
+                revision = review_cache.CALCULATION_REVISION
+                if reason == "different source":
+                    cache.write_bytes(first)
+                elif reason == "different rule":
+                    revision = "new rules"
+                else:
+                    cache.write_bytes(b"truncated")
+                with (
+                    mock.patch.object(review_cache, "CALCULATION_REVISION", revision),
+                    mock.patch.object(strategy_books, "assign_strategy_book_columns",
+                                      wraps=strategy_books.assign_strategy_book_columns) as build,
+                ):
+                    classified, updates = review_cache.prepare_review(data, validation, folder)
+                    build.assert_called_once()
+                pd.testing.assert_frame_equal(classified, expected, check_exact=True)
+                pd.testing.assert_frame_equal(
+                    review_cache.with_columns(classified, updates),
+                    manager_attribution.build_manager_attribution_rows(expected), check_exact=True,
+                )
+
+    def test_review_columns_work_without_a_writable_cache(self):
+        folder = build_snapshot_parquet(self.data_dir).parent
+        data, validation, errors = load_snapshots(self.data_dir)
+        self.assertFalse(errors)
+        with (
+            mock.patch.object(review_cache, "_read_columns", side_effect=FileNotFoundError),
+            mock.patch.object(review_cache, "_write_columns", side_effect=PermissionError),
+            self.assertLogs("review_cache", level="WARNING"),
+        ):
+            classified, updates = review_cache.prepare_review(data, validation, folder)
+        pd.testing.assert_frame_equal(classified, strategy_books.assign_strategy_book_columns(data))
+        pd.testing.assert_frame_equal(
+            review_cache.with_columns(classified, updates),
+            manager_attribution.build_manager_attribution_rows(classified),
+        )
+
     def test_load_snapshots_keeps_extra_local_excel_sources_with_published_parquet(self):
         build_snapshot_parquet(self.data_dir)
         self.write_snapshot(16.0, self.data_dir / "snapshot 20260716.xlsx")
@@ -87,6 +153,10 @@ class ParquetSnapshotLoaderTest(unittest.TestCase):
         self.assertTrue(read_one.called)
         self.assertEqual(len(validation), 2)
         self.assertEqual(available_snapshots(data), ["2026-06-30", "2026-07-16"])
+        with mock.patch.object(review_cache, "_read_columns", side_effect=AssertionError):
+            classified, updates = review_cache.prepare_review(data, validation, snapshot_parquet_dir(self.data_dir))
+        self.assertEqual(len(classified), 2)
+        self.assertEqual(len(updates), 2)
 
     def test_builder_retains_monthly_history_and_latest_four_interim_dates(self):
         self.write_snapshot(16.0, self.data_dir / "snapshot 20260716.xlsx")

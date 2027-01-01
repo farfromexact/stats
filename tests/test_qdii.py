@@ -97,10 +97,19 @@ qdii_view.render_qdii(pd.read_parquet({str(SNAPSHOT)!r}), "2026-11-30", "年初�
 """, default_timeout=20).run()
         self.assertFalse(view.exception)
         self.assertTrue(all(not item.proto.expanded for item in view.expander))
+        self.assertEqual(len(view.dataframe), 0)
+        self.assertEqual(len(view.get("download_button")), 0)
+        view.session_state["detail-qdii-positions"] = True
+        view.run()
+        self.assertEqual(len(view.dataframe), 1)
+        self.assertEqual(len(view.get("download_button")), 1)
         initial = len(view.dataframe[0].value)
+        view.session_state["detail-qdii-positions"] = True
         view.toggle[0].set_value(True).run()
         self.assertFalse(view.exception)
         self.assertEqual(len(view.dataframe[0].value), initial - 2)
+        view.session_state["detail-qdii-positions"] = True
+        view.session_state["detail-qdii-audit"] = True
         view.radio[0].set_value("国寿富兰克林").run()
         self.assertFalse(view.exception)
         self.assertEqual(set(view.dataframe[1].value["受托机构"]), {"国寿富兰克林"})

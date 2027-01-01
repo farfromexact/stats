@@ -5,6 +5,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 import portfolio_theme as theme
+from portfolio_ui import render_detail, review_fragment
 from company_stock_holdings import UNMAPPED_INDUSTRY
 from stock_industry_concentration import (
     BOOKS, SCOPES, concentration_rows, concentration_distribution, industry_stock_details, industry_top_holdings,
@@ -35,6 +36,7 @@ def _heatmap_holdings(rows, scope, pivot):
     return [[labels.get((industry, book), "暂无持仓") for book in pivot.columns] for industry in pivot.index]
 
 
+@review_fragment
 def render_stock_industry_concentration(data, snapshot_date):
     st.caption(
         "仅纳入已识别委内/委外的正市值直接股票，沿用持仓排名的去重与 OCI 规则；不含基金穿透及长股投股票。"
@@ -101,14 +103,22 @@ def render_stock_industry_concentration(data, snapshot_date):
     if st.session_state.get("industry-concentration-detail") not in order:
         st.session_state["industry-concentration-detail"] = order[0]
     industry = st.selectbox("选择行业查看股票（也可点击上方柱图）", order, key="industry-concentration-detail")
-    detail = industry_stock_details(rows, industry, scope).rename(columns={
-        "_industry_code": "股票代码", "portfolio": "组合", "asset_name": "股票名称",
-        "market_value": "市值（亿）", "industry_share": "占所选行业", "selected_share": "占所选股票范围",
-    })
-    with st.expander(f"{industry}持仓明细（{len(detail):,} 条）", expanded=False):
+    holdings = industry_stock_details(rows, industry, scope)
+
+    def draw_industry_stocks():
+        detail = holdings.rename(columns={
+            "_industry_code": "股票代码", "portfolio": "组合", "asset_name": "股票名称",
+            "market_value": "市值（亿）", "industry_share": "占所选行业", "selected_share": "占所选股票范围",
+        })
         st.dataframe(detail, **theme.TABLE_OPTIONS, column_config={
             "市值（亿）": st.column_config.NumberColumn(format="%.3f"),
             "占所选行业": st.column_config.NumberColumn(format="percent"),
             "占所选股票范围": st.column_config.NumberColumn(format="percent"),
         })
-        st.download_button("下载行业集中度明细 CSV", dist.to_csv(index=False).encode("utf-8-sig"), file_name=f"股票行业集中度-{snapshot_date}-{scope}.csv", key="industry-concentration-download")
+        st.download_button(
+            "下载行业集中度明细 CSV", dist.to_csv(index=False).encode("utf-8-sig"),
+            file_name=f"股票行业集中度-{snapshot_date}-{scope}.csv",
+            key="industry-concentration-download", on_click="ignore",
+        )
+
+    render_detail(f"{industry}持仓明细（{len(holdings):,} 条）", draw_industry_stocks, key="detail-industry-stocks")

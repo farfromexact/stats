@@ -192,7 +192,7 @@ class ManagerAttributionViewsTest(unittest.TestCase):
         )
 
         with (
-            patch("app.st.expander") as expander,
+            patch("app.render_detail") as detail,
             patch("app.st.caption") as caption,
             patch("app.st.dataframe") as dataframe,
         ):
@@ -203,7 +203,9 @@ class ManagerAttributionViewsTest(unittest.TestCase):
                 "manager-comparison-test",
             )
 
-        expander.assert_called_once_with("较对比数据时点变化（2 行）", expanded=False)
+            dataframe.assert_not_called()
+            detail.call_args.args[1]()
+        self.assertEqual(detail.call_args.args[0], "较对比数据时点变化（2 行）")
         self.assertIn("2026-06-30", caption.call_args.args[0])
         self.assertEqual(dataframe.call_args.kwargs["key"], "manager-comparison-test")
         display = dataframe.call_args.args[0].data
@@ -292,7 +294,7 @@ class ManagerAttributionViewsTest(unittest.TestCase):
         self.assertIn('st.subheader("投资经理 / 受托方归因")', source)
         self.assertIn("render_manager_attribution_dashboard", source)
         self.assertIn(
-            "render_manager_attribution_dashboard(data, current_month, comparison_mode, prior_month)",
+            "render_manager_attribution_dashboard(attribution_rows, current_month, comparison_mode, prior_month)",
             source,
         )
         self.assertIn("comparison_mode == SNAPSHOT_COMPARISON_MODE", dashboard_source)
@@ -334,7 +336,7 @@ class ManagerAttributionViewsTest(unittest.TestCase):
         )
 
         with (
-            patch("app.st.expander") as expander,
+            patch("app.render_detail") as detail,
             patch("app.st.caption") as caption,
             patch("app.st.dataframe") as dataframe,
         ):
@@ -344,7 +346,9 @@ class ManagerAttributionViewsTest(unittest.TestCase):
                 table_key="manager-attribution-exited-test",
             )
 
-        expander.assert_called_once_with("本月完全退出资产（1 项）", expanded=False)
+            dataframe.assert_not_called()
+            detail.call_args.args[1]()
+        self.assertEqual(detail.call_args.args[0], "本月完全退出资产（1 项）")
         self.assertIn("不进入持仓面积图", caption.call_args.args[0])
         self.assertEqual(dataframe.call_count, 1)
 
@@ -361,9 +365,11 @@ class ManagerAttributionViewsTest(unittest.TestCase):
             "trade_code": "001",
             "source_rows": 1,
         })
-        with patch("app.st") as st:
+        with patch("app.st") as st, patch("app.render_detail") as panel:
             app_module.render_manager_asset_details(detail, app_module.YEAR_TO_DATE_MODE, "test-assets")
-        st.expander.assert_called_once_with("资产明细（1,333 条）", expanded=False)
+            st.dataframe.assert_not_called()
+            panel.call_args.args[1]()
+        self.assertEqual(panel.call_args.args[0], "资产明细（1,333 条）")
         self.assertIn("前 500 条", st.caption.call_args.args[0])
         self.assertEqual(len(st.dataframe.call_args.args[0].data), 500)
 

@@ -6,6 +6,7 @@ import pandas as pd
 import streamlit as st
 
 import portfolio_theme as theme
+from portfolio_ui import render_detail, review_fragment
 import qdii
 
 
@@ -134,6 +135,7 @@ def dashboard_html(rows, exclude, positions):
     </section>"""
 
 
+@review_fragment
 def render_qdii(snapshot, date_label, comparison_mode):
     ytd = comparison_mode == "年初以来"
     rows, excluded = qdii.split_books(snapshot, ytd)
@@ -152,7 +154,8 @@ def render_qdii(snapshot, date_label, comparison_mode):
     filtered = rows.loc[~rows.special] if exclude else rows
     positions = qdii.holdings(filtered)
     st.html("<style>" + STYLES.read_text(encoding="utf-8") + "</style>" + dashboard_html(rows, exclude, positions))
-    with st.expander(f"全部持仓与机构分布（{len(positions)} 项）", expanded=False):
+
+    def draw_qdii_positions():
         detail = positions[["segment", "name", "security", "value", "income", "duration", *qdii.TRUSTEES]].copy()
         amounts = ["value", "income", *qdii.TRUSTEES]
         detail[amounts] *= 10000
@@ -161,8 +164,11 @@ def render_qdii(snapshot, date_label, comparison_mode):
         styled = detail.style.format({"综合收益": "{:+,.2f}"}, precision=2, thousands=",", na_rep="—")
         st.dataframe(theme.style_table(styled, ["综合收益"]), **theme.TABLE_OPTIONS)
         st.download_button("下载持仓明细（万元）", detail.to_csv(index=False).encode("utf-8-sig"),
-                           file_name=f"QDII-{snapshot.snapshot_date.iloc[0]}-{trustee}-{'剔除两股' if exclude else '全部'}.csv")
-    with st.expander("账户范围与收益核对", expanded=False):
+                           on_click="ignore", file_name=f"QDII-{snapshot.snapshot_date.iloc[0]}-{trustee}-{'剔除两股' if exclude else '全部'}.csv")
+
+    render_detail(f"全部持仓与机构分布（{len(positions)} 项）", draw_qdii_positions, key="detail-qdii-positions")
+
+    def draw_qdii_audit():
         st.caption("综合收益率为期间综合收益除以源表同期平均资金占用，未年化。账户净额包含应收、费用等调整。剔除两股后为重算结果。")
         audit = filtered.groupby(["trustee", "fund_book_name"], as_index=False)[["full_market_value", "income", "capital"]].sum()
         audit.columns = ["受托机构", "QDII 账簿", "市值（亿）", "综合收益（亿）", "平均占用（亿）"]
@@ -174,3 +180,5 @@ def render_qdii(snapshot, date_label, comparison_mode):
             outside = excluded.groupby(["trustee", "fund_book_name"], as_index=False).full_market_value.sum()
             outside.columns = ["受托机构", "排除账簿", "市值（亿）"]
             st.dataframe(outside, **theme.TABLE_OPTIONS)
+
+    render_detail("账户范围与收益核对", draw_qdii_audit, key="detail-qdii-audit")

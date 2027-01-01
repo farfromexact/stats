@@ -25,6 +25,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from config import DATA_DIR, FIELD_MAP, NUMERIC_COLUMNS, OPTIONAL_FIELDS, REQUIRED_FIELDS
+from review_cache import precompute_review
 from portfolio_data import (
     PARQUET_MANIFEST_VERSION, _file_hash, _parquet_frame_matches_manifest,
     _snapshot_status, _validated_manifest_entries, normalize_snapshot_rows,
@@ -284,6 +285,7 @@ def import_monitor(source: Path, output_dir: Path, report_path: Path, *, apply: 
                 raise
             report['applied'] = True
             report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding='utf-8')
+            precompute_review(output_dir)
     return report
 
 

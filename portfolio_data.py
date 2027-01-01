@@ -101,6 +101,20 @@ def snapshot_parquet_manifest_path(data_dir: Path = DATA_DIR) -> Path:
     return snapshot_parquet_dir(data_dir) / PARQUET_MANIFEST_NAME
 
 
+def data_source_signature(data_dir: Path) -> tuple[tuple[str, int, int], ...]:
+    parquet_dir = snapshot_parquet_dir(data_dir)
+    candidates = [
+        *discover_snapshot_files(data_dir),
+        *parquet_dir.glob("*.parquet"),
+        parquet_dir / PARQUET_MANIFEST_NAME,
+    ]
+    signature: list[tuple[str, int, int]] = []
+    for path in sorted({candidate for candidate in candidates if candidate.exists()}):
+        stat = path.stat()
+        signature.append((str(path.relative_to(data_dir.parent)), stat.st_size, stat.st_mtime_ns))
+    return tuple(signature)
+
+
 def _clean_label(series: pd.Series, fallback: str) -> pd.Series:
     values = series.fillna("").astype(str).str.strip()
     return values.mask(values.isin(["", "-", "缺省", "nan", "None"]), fallback)
@@ -362,7 +376,15 @@ def _load_parquet_snapshots(
     data_dir: Path,
     files: list[Path] | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame, list[str]] | None:
-    manifest_path = snapshot_parquet_manifest_path(data_dir)
+    return load_parquet_bundle(snapshot_parquet_dir(data_dir), files)
+
+
+def load_parquet_bundle(
+    parquet_dir: Path,
+    files: list[Path] | None = None,
+) -> tuple[pd.DataFrame, pd.DataFrame, list[str]] | None:
+    """Validate and read the same ordered bundle at import time and in the app."""
+    manifest_path = parquet_dir / PARQUET_MANIFEST_NAME
     if not manifest_path.exists():
         return None
 
@@ -395,7 +417,6 @@ def _load_parquet_snapshots(
         except OSError:
             return None
 
-    parquet_dir = snapshot_parquet_dir(data_dir)
     expected_parquet_files = {str(entry["parquet_file"]) for entry in entries}
     actual_parquet_files = {path.name for path in parquet_dir.glob("*.parquet")}
     if actual_parquet_files != expected_parquet_files:
@@ -436,6 +457,9 @@ def _load_parquet_snapshots(
         ["snapshot_date", "source_file_name"],
         kind="mergesort",
     ).reset_index(drop=True)
+    # A mixed bundle with extra local Excel rows must not reuse published columns.
+    if not extra_local_files:
+        validation.attrs["parquet_hashes"] = tuple(entry["parquet_file_hash"] for entry in entries)
     return combined, validation, []
 
 

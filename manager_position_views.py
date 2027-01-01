@@ -6,6 +6,7 @@ import pandas as pd
 import streamlit as st
 
 import portfolio_theme as theme
+from portfolio_ui import render_detail, review_fragment
 from outsourced_funding import adjust_outsourced_funding_capital
 
 
@@ -203,6 +204,11 @@ def render_position_peer_comparison(rows, current_snapshot, board, include_inter
     if peers.empty:
         st.info("当前板块暂无可按投资持仓分组的主体。")
         return
+    render_peer_group(rows, history, peers, board, key_suffix, period, view_choice)
+
+
+@review_fragment
+def render_peer_group(rows, history, peers, board, key_suffix, period, view_choice):
     group = st.radio(
         "比较分组", PEER_GROUPS[board], horizontal=True, key=f"manager-position-peer-{key_suffix}",
         format_func=lambda name: f"{name}（{int(peers['peer_group'].eq(name).sum())}）",
@@ -302,14 +308,23 @@ def render_position_peer_comparison(rows, current_snapshot, board, include_inter
     chart = (cells + labels).resolve_scale(color="independent").properties(height=max(220, len(members) * 34 + 94))
     st.altair_chart(theme.chart(chart), width="stretch", theme=None)
     st.caption("深蓝（+）表示规模增加，浅蓝（−）表示减少。窄屏可悬停查看数值或缺失原因。规模为本组投资资产正市值，不含活期存款、货币类及买入返售。变化包含价格和归属调整，不等同于净买卖。")
-    table = latest.set_index("attribution_entity_name").reindex(order).reset_index()[["attribution_entity_name", "baseline_snapshot_date", "prior_investment_value", "investment_value", "market_value_change"]].rename(columns={
-        "attribution_entity_name": "主体", "baseline_snapshot_date": "对比正式月末", "prior_investment_value": "对比期规模(亿)",
-        "investment_value": "本期规模(亿)", "market_value_change": "规模变化(亿)",
-    })
-    with st.expander(f"同类主体规模变化明细（{len(table):,} 行）", expanded=False):
+    def draw_peer_values():
+        table = latest.set_index("attribution_entity_name").reindex(order).reset_index()[["attribution_entity_name", "baseline_snapshot_date", "prior_investment_value", "investment_value", "market_value_change"]].rename(columns={
+            "attribution_entity_name": "主体", "baseline_snapshot_date": "对比正式月末", "prior_investment_value": "对比期规模(亿)",
+            "investment_value": "本期规模(亿)", "market_value_change": "规模变化(亿)",
+        })
         st.dataframe(theme.style_table(table.style.format({"对比期规模(亿)": "{:,.2f}", "本期规模(亿)": "{:,.2f}", "规模变化(亿)": "{:+,.2f}"}, na_rep="—")), **theme.TABLE_OPTIONS)
-    with st.expander("分组口径与完整数据"):
+
+    render_detail(f"同类主体规模变化明细（{len(order):,} 行）", draw_peer_values, key="detail-peer-values")
+
+    def draw_peer_download():
         st.caption("委外按受托方；委内按股票、权益产品、固收产品、固收直投分别计算。跨组主体仅统计对应资产；未能分配的共享现金收益及调节项不向各组摊派。产品包含基金、资管及非标计划，不做内部穿透。")
         export = selected.drop(columns=["_date_label", "_value_label", "_label_color"])
         export = export.rename(columns={"snapshot_date": "数据时点", "attribution_entity_name": "主体", "peer_group": "分组", "baseline_snapshot_date": "对比正式月末", "investment_value": "本期规模(亿)", "prior_investment_value": "对比期规模(亿)", "market_value_change": "规模变化(亿)"})
-        st.download_button("下载本组趋势与规模变化 CSV", export.to_csv(index=False).encode("utf-8-sig"), file_name=f"{board}-{group}-趋势与规模变化.csv", mime="text/csv", key=f"manager-position-download-{key_suffix}")
+        st.download_button(
+            "下载本组趋势与规模变化 CSV", export.to_csv(index=False).encode("utf-8-sig"),
+            file_name=f"{board}-{group}-趋势与规模变化.csv", mime="text/csv",
+            key=f"manager-position-download-{key_suffix}", on_click="ignore",
+        )
+
+    render_detail("分组口径与完整数据", draw_peer_download, key="detail-peer-download")

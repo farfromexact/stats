@@ -21,19 +21,22 @@ import company_stock_holdings as company_stock_holdings_module
 import stock_industry_concentration as stock_industry_concentration_module
 import stock_industry_view as stock_industry_view_module
 import portfolio_theme as theme
+from portfolio_ui import render_detail, review_fragment
 import qdii
 import qdii_view
 import manager_attribution as manager_attribution_module
 import strategy_books as strategy_books_module
 import manager_position_views as manager_position_views_module
+import review_cache
 from outsourced_funding import FUNDING_NOTE, adjust_outsourced_funding_capital, funding_capital_audit
 from config import DATA_DIR
 from portfolio_data import (
     SNAPSHOT_STATUS_INTERIM,
     SNAPSHOT_STATUS_OFFICIAL,
     available_snapshots,
-    discover_snapshot_files,
+    data_source_signature,
     load_snapshots,
+    snapshot_parquet_dir,
     snapshot_display_label,
 )
 
@@ -44,6 +47,7 @@ importlib.reload(theme)
 importlib.reload(manager_position_views_module)
 render_position_peer_comparison = manager_position_views_module.render_position_peer_comparison
 strategy_books_module = importlib.reload(strategy_books_module)
+review_cache = importlib.reload(review_cache)
 # Refresh the aggregation before the view binds its functions on a Streamlit rerun.
 importlib.reload(stock_industry_concentration_module)
 importlib.reload(stock_industry_view_module)
@@ -70,8 +74,6 @@ manager_attribution_coverage_summary = manager_attribution_module.manager_attrib
 manager_attribution_summary = manager_attribution_module.manager_attribution_summary
 manager_attribution_timeseries = manager_attribution_module.manager_attribution_timeseries
 rank_manager_timeseries = manager_attribution_module.rank_manager_timeseries
-assign_strategy_book_columns = strategy_books_module.assign_strategy_book_columns
-STRATEGY_CLASSIFICATION_VERSION = strategy_books_module.STRATEGY_CLASSIFICATION_VERSION
 EQUITY_DASHBOARD_LABEL_ORDER = strategy_books_module.EQUITY_DASHBOARD_LABEL_ORDER
 EXTERNAL_STRATEGY_BOOK_ORDER = strategy_books_module.EXTERNAL_STRATEGY_BOOK_ORDER
 OUTSOURCED_EQUITY_HOLDING_TYPE_ORDER = strategy_books_module.OUTSOURCED_EQUITY_HOLDING_TYPE_ORDER
@@ -442,20 +444,6 @@ RUNTIME_COLUMN_DEFAULTS = {
 }
 
 
-def data_source_signature(data_dir: Path) -> tuple[tuple[str, int, int], ...]:
-    parquet_dir = data_dir.parent / "snapshot_parquet"
-    candidates = [
-        *discover_snapshot_files(data_dir),
-        *parquet_dir.glob("*.parquet"),
-        parquet_dir / "manifest.json",
-    ]
-    signature: list[tuple[str, int, int]] = []
-    for path in sorted({candidate for candidate in candidates if candidate.exists()}):
-        stat = path.stat()
-        signature.append((str(path.relative_to(data_dir.parent)), stat.st_size, stat.st_mtime_ns))
-    return tuple(signature)
-
-
 def snapshot_slice(data: pd.DataFrame, snapshot_date: str) -> pd.DataFrame:
     key = "snapshot_date" if "snapshot_date" in data.columns else "snapshot_month"
     return data[data[key] == snapshot_date]
@@ -509,18 +497,19 @@ def default_comparison_snapshot(snapshots: list[str], current_snapshot: str) -> 
     return earlier[-1] if earlier else options[0]
 
 
-@st.cache_data(show_spinner="正在读取并预处理月度宽表...")
+@st.cache_data(show_spinner="正在读取并预处理月度宽表...", max_entries=1)
 def cached_load(
     data_dir: str,
     schema_version: str,
-    classification_version: str,
+    calculation_revision: str,
     source_signature: tuple[tuple[str, int, int], ...],
 ):
-    del schema_version, classification_version, source_signature
+    del schema_version, calculation_revision, source_signature
     data, validation, errors = load_snapshots(Path(data_dir))
     if errors or data.empty:
-        return data, validation, errors
-    return assign_strategy_book_columns(data), validation, errors
+        return data, validation, errors, None
+    classified, attribution = review_cache.prepare_review(data, validation, snapshot_parquet_dir(Path(data_dir)))
+    return classified, validation, errors, attribution
 
 
 def missing_runtime_columns(data: pd.DataFrame) -> list[str]:
@@ -1716,6 +1705,7 @@ def asset_return_completion_summary(data: pd.DataFrame, current_month: str, plan
     return pd.DataFrame(rows).sort_values("display_order")
 
 
+@review_fragment
 def render_asset_return_completion(data: pd.DataFrame, current_month: str) -> None:
     st.markdown("#### 资产收益金额完成情况")
     plans, warnings = available_return_plans(available_snapshots(data), current_month, ASSET_RETURN_PLAN_DIR)
@@ -1915,27 +1905,27 @@ def render_asset_return_completion(data: pd.DataFrame, current_month: str) -> No
     with rate_chart_col:
         st.altair_chart(theme.chart(rate_chart), width="stretch", theme=None)
 
-    total_row = {
-        "plan_asset": "合计",
-        "full_market_value_current": completion["full_market_value_current"].sum(),
-        "plan_balance": completion["plan_balance"].sum(),
-        "allocation_gap": completion["allocation_gap"].sum(),
-        "comprehensive_income_mtd_current": completion["comprehensive_income_mtd_current"].sum(),
-        "planned_income": total_planned_income,
-        "actual_ytd_income": total_actual_income,
-        "income_gap": total_income_gap,
-        "income_completion_rate": total_completion_rate,
-        "actual_ytd_comprehensive_return": np.nan,
-        "actual_annualized_comprehensive_return": np.nan,
-        "target_return_mid": np.nan,
-        "target_return_range": "",
-        "return_rate_status": "",
-        "return_deviation": np.nan,
-        "return_completion_status": "完成" if total_completion_rate >= 1 else "未完成",
-        "mapped_asset_classes": "",
-    }
-    table_display = pd.concat([completion, pd.DataFrame([total_row])], ignore_index=True)
-    with st.expander(f"{year} 年资产收益完成情况明细（{len(table_display):,} 行）", expanded=False):
+    def draw_plan_totals():
+        total_row = {
+            "plan_asset": "合计",
+            "full_market_value_current": completion["full_market_value_current"].sum(),
+            "plan_balance": completion["plan_balance"].sum(),
+            "allocation_gap": completion["allocation_gap"].sum(),
+            "comprehensive_income_mtd_current": completion["comprehensive_income_mtd_current"].sum(),
+            "planned_income": total_planned_income,
+            "actual_ytd_income": total_actual_income,
+            "income_gap": total_income_gap,
+            "income_completion_rate": total_completion_rate,
+            "actual_ytd_comprehensive_return": np.nan,
+            "actual_annualized_comprehensive_return": np.nan,
+            "target_return_mid": np.nan,
+            "target_return_range": "",
+            "return_rate_status": "",
+            "return_deviation": np.nan,
+            "return_completion_status": "完成" if total_completion_rate >= 1 else "未完成",
+            "mapped_asset_classes": "",
+        }
+        table_display = pd.concat([completion, pd.DataFrame([total_row])], ignore_index=True)
         st.dataframe(
             format_table(
                 table_display[
@@ -1962,6 +1952,8 @@ def render_asset_return_completion(data: pd.DataFrame, current_month: str) -> No
             ),
             **theme.TABLE_OPTIONS,
         )
+
+    render_detail(f"{year} 年资产收益完成情况明细（{len(completion) + 1:,} 行）", draw_plan_totals, key="detail-plan-totals")
 
 
 def asset_evidence_sort_options(comparison_mode: str) -> list[str]:
@@ -2027,6 +2019,7 @@ def asset_evidence_value_columns(comparison_mode: str) -> list[str]:
     return columns
 
 
+@review_fragment
 def render_outsourced_equity_evidence(
     data: pd.DataFrame,
     current_month: str,
@@ -2103,11 +2096,12 @@ def render_outsourced_equity_evidence(
             f"加载全部委外权益明细（{len(evidence):,} 条）",
             key=show_all_key,
         )
-    display_evidence = evidence if show_all_evidence else evidence.head(500)
     current_value = float(pd.to_numeric(evidence["full_market_value_current"], errors="coerce").fillna(0.0).sum())
     current_rows = int(pd.to_numeric(evidence["source_rows_current"], errors="coerce").fillna(0).sum())
     st.caption(f"当前筛选后委外权益持仓市值 {amount(current_value)}，共 {current_rows:,} 条源记录。")
-    with st.expander(f"委外权益持仓明细（{len(evidence):,} 条）", expanded=False):
+
+    def draw_equity_evidence():
+        display_evidence = evidence if show_all_evidence else evidence.head(500)
         st.dataframe(
             format_table(
                 display_evidence[
@@ -2130,6 +2124,8 @@ def render_outsourced_equity_evidence(
             ),
             **theme.TABLE_OPTIONS,
         )
+
+    render_detail(f"委外权益持仓明细（{len(evidence):,} 条）", draw_equity_evidence, key="detail-equity-evidence")
 
 
 def render_equity_dashboard(
@@ -2164,7 +2160,7 @@ def render_equity_dashboard(
             comparison_mode,
         )
 
-    with st.expander(f"委内与委外权益收益明细（{len(summary):,} 行）", expanded=False):
+    def draw_equity_returns():
         st.dataframe(
             format_table(
                 summary[
@@ -2185,7 +2181,10 @@ def render_equity_dashboard(
             **theme.TABLE_OPTIONS,
         )
 
+    render_detail(f"委内与委外权益收益明细（{len(summary):,} 行）", draw_equity_returns, key="detail-equity-returns")
 
+
+@review_fragment
 def render_company_stock_holding_ranking(
     data: pd.DataFrame,
     current_month: str,
@@ -2318,22 +2317,24 @@ def render_company_stock_holding_ranking(
         exclude_tooltip_columns={"finance_return_mtd", "comprehensive_return_mtd"},
     )
 
-    display_ranking = ranking if table_limit == "全部" else ranking.head(int(table_limit))
-    ranking_columns = [
-        "rank",
-        "asset_name",
-        "asset_code",
-        "trade_code",
-        "full_market_value_current",
-        "market_value_share",
-        "comprehensive_income_period",
-        "loss_amount_period",
-        "profit_amount_period",
-        "source_rows_current",
-    ]
-    if holding_scope == "委外":
-        ranking_columns.insert(6, "outsourced_market_value_current")
-    with st.expander(f"股票持仓排名明细（展示 {len(display_ranking):,} / {len(ranking):,} 只）", expanded=False):
+    displayed_count = len(ranking) if table_limit == "全部" else min(len(ranking), int(table_limit))
+
+    def draw_ranking():
+        display_ranking = ranking.head(displayed_count)
+        ranking_columns = [
+            "rank",
+            "asset_name",
+            "asset_code",
+            "trade_code",
+            "full_market_value_current",
+            "market_value_share",
+            "comprehensive_income_period",
+            "loss_amount_period",
+            "profit_amount_period",
+            "source_rows_current",
+        ]
+        if holding_scope == "委外":
+            ranking_columns.insert(6, "outsourced_market_value_current")
         st.dataframe(
             format_table(
                 display_ranking[ranking_columns],
@@ -2347,8 +2348,11 @@ def render_company_stock_holding_ranking(
             ranking.drop(columns="holder_summary").to_csv(index=False).encode("utf-8-sig"),
             file_name=f"公司整体股票持仓排名-{current_month}-{scope_label}-{oci_label}.csv",
             mime="text/csv",
+            on_click="ignore",
             key="company-stock-ranking-download",
         )
+
+    render_detail(f"股票持仓排名明细（展示 {displayed_count:,} / {len(ranking):,} 只）", draw_ranking, key="detail-ranking")
 
     st.markdown("#### 申万一级行业分布")
     st.caption(
@@ -2373,20 +2377,21 @@ def render_company_stock_holding_ranking(
         pnl_metric="comprehensive_income_period",
         exclude_tooltip_columns={"finance_return_mtd", "comprehensive_return_mtd"},
     )
-    industry_columns = [
-        "rank",
-        "industry",
-        "industry_mapping_method",
-        "full_market_value_current",
-        "market_value_share",
-        "stock_count",
-        "comprehensive_income_period",
-        "loss_amount_period",
-        "profit_amount_period",
-    ]
-    if holding_scope == "委外":
-        industry_columns.insert(5, "outsourced_market_value_current")
-    with st.expander(f"申万一级行业分布明细（{len(industry_distribution):,} 行）", expanded=False):
+
+    def draw_industry_distribution():
+        industry_columns = [
+            "rank",
+            "industry",
+            "industry_mapping_method",
+            "full_market_value_current",
+            "market_value_share",
+            "stock_count",
+            "comprehensive_income_period",
+            "loss_amount_period",
+            "profit_amount_period",
+        ]
+        if holding_scope == "委外":
+            industry_columns.insert(5, "outsourced_market_value_current")
         st.dataframe(
             format_table(
                 industry_distribution[industry_columns],
@@ -2400,13 +2405,17 @@ def render_company_stock_holding_ranking(
             industry_distribution.to_csv(index=False).encode("utf-8-sig"),
             file_name=f"公司整体股票行业分布-{current_month}-{scope_label}-{oci_label}.csv",
             mime="text/csv",
+            on_click="ignore",
             key="company-stock-industry-download",
         )
 
+    render_detail(f"申万一级行业分布明细（{len(industry_distribution):,} 行）", draw_industry_distribution, key="detail-industry-distribution")
 
-def render_outsourced_funding_note(data, snapshot_date):
+
+def render_outsourced_funding_note(data, snapshot_date, *, key):
     st.caption("六家境内权益委外的YTD收益率已按估算放款期修正平均资金占用，原始YTD收益额不变。")
-    with st.expander("六家权益委外：放款期估算口径与原值对照"):
+
+    def draw_funding_audit():
         st.caption(FUNDING_NOTE)
         current = data[data["snapshot_date"].astype(str).eq(str(snapshot_date))]
         if "attribution_in_scope" not in current:
@@ -2424,6 +2433,8 @@ def render_outsourced_funding_note(data, snapshot_date):
             returns = ["YTD综合收益(亿)", "源口径收益率", "修正收益率(估算)"]
             st.dataframe(theme.style_table(styled, returns), **theme.TABLE_OPTIONS)
 
+    render_detail("六家权益委外：放款期估算口径与原值对照", draw_funding_audit, key=key)
+
 
 def render_strategy_book_overview(
     data: pd.DataFrame,
@@ -2434,7 +2445,7 @@ def render_strategy_book_overview(
     summary = strategy_book_summary(data, current_month, comparison_mode)
     detail = strategy_book_detail_summary(data, current_month, comparison_mode)
     if comparison_mode == YEAR_TO_DATE_MODE:
-        render_outsourced_funding_note(data, current_month)
+        render_outsourced_funding_note(data, current_month, key="detail-funding-strategy")
 
     if summary.empty or summary["record_count_current"].sum() == 0:
         st.info("当前没有可展示的委内/委外比较数据。")
@@ -2501,7 +2512,7 @@ def render_strategy_book_overview(
             )
 
     if not detail.empty:
-        with st.expander(f"委内与委外比较明细（{len(detail):,} 行）", expanded=False):
+        def draw_strategy_books():
             st.dataframe(
                 format_table(
                     detail[
@@ -2523,6 +2534,8 @@ def render_strategy_book_overview(
                 ),
                 **theme.TABLE_OPTIONS,
             )
+
+        render_detail(f"委内与委外比较明细（{len(detail):,} 行）", draw_strategy_books, key="detail-strategy-books")
 
     render_outsourced_equity_evidence(data, current_month, prior_month, comparison_mode)
 
@@ -2552,7 +2565,8 @@ def render_strategy_book_overview(
             for _, row in reason_totals.sort_values("_abs_market_value", ascending=False).head(4).iterrows()
         )
         st.caption(f"未纳入原因摘要：{reason_text}。")
-    with st.expander("未纳入委内/委外比较对账明细", expanded=False):
+
+    def draw_exclusions():
         st.dataframe(
             format_table(
                 excluded[
@@ -2576,6 +2590,8 @@ def render_strategy_book_overview(
             ),
             **theme.TABLE_OPTIONS,
         )
+
+    render_detail("未纳入委内/委外比较对账明细", draw_exclusions, key="detail-exclusions")
 
 
 def account_duration_summary(data: pd.DataFrame, current_month: str) -> pd.DataFrame:
@@ -3454,7 +3470,6 @@ def render_manager_comparison_table(
     if changes.empty or not prior_snapshot:
         return
 
-    working = changes.copy()
     required = {
         "attribution_entity_name",
         "attribution_scope",
@@ -3463,46 +3478,50 @@ def render_manager_comparison_table(
         "full_market_value_delta",
         "estimated_flow",
     }
-    if not required.issubset(working.columns):
+    if not required.issubset(changes.columns):
         return
-    for column in required - {"attribution_entity_name", "attribution_scope"}:
-        working[column] = pd.to_numeric(working[column], errors="coerce")
-    working["_abs_delta"] = working["full_market_value_delta"].abs()
-    working = working.sort_values("_abs_delta", ascending=False).drop(columns="_abs_delta")
-    display = working.rename(
-        columns={
-            "attribution_entity_name": "投资经理/受托机构",
-            "attribution_scope": "委内/委外",
-            "current_full_market_value": "当前市值(亿)",
-            "prior_full_market_value": "对比时点市值(亿)",
-            "full_market_value_delta": "较对比时点变化(亿)",
-            "estimated_flow": "估算净配置变化(亿)",
-        }
-    )[
-        [
-            "投资经理/受托机构",
-            "委内/委外",
-            "当前市值(亿)",
-            "对比时点市值(亿)",
-            "较对比时点变化(亿)",
-            "估算净配置变化(亿)",
+
+    def draw_manager_changes():
+        working = changes.copy()
+        for column in required - {"attribution_entity_name", "attribution_scope"}:
+            working[column] = pd.to_numeric(working[column], errors="coerce")
+        working["_abs_delta"] = working["full_market_value_delta"].abs()
+        working = working.sort_values("_abs_delta", ascending=False).drop(columns="_abs_delta")
+        display = working.rename(
+            columns={
+                "attribution_entity_name": "投资经理/受托机构",
+                "attribution_scope": "委内/委外",
+                "current_full_market_value": "当前市值(亿)",
+                "prior_full_market_value": "对比时点市值(亿)",
+                "full_market_value_delta": "较对比时点变化(亿)",
+                "estimated_flow": "估算净配置变化(亿)",
+            }
+        )[
+            [
+                "投资经理/受托机构",
+                "委内/委外",
+                "当前市值(亿)",
+                "对比时点市值(亿)",
+                "较对比时点变化(亿)",
+                "估算净配置变化(亿)",
+            ]
         ]
-    ]
-    styled = display.style.format(
-        {
-            "当前市值(亿)": "{:,.2f}",
-            "对比时点市值(亿)": "{:,.2f}",
-            "较对比时点变化(亿)": "{:+,.2f}",
-            "估算净配置变化(亿)": "{:+,.2f}",
-        },
-        na_rep="—",
-    )
-    with st.expander(f"较对比数据时点变化（{len(display):,} 行）", expanded=False):
+        styled = display.style.format(
+            {
+                "当前市值(亿)": "{:,.2f}",
+                "对比时点市值(亿)": "{:,.2f}",
+                "较对比时点变化(亿)": "{:+,.2f}",
+                "估算净配置变化(亿)": "{:+,.2f}",
+            },
+            na_rep="—",
+        )
         st.caption(
             f"当前时点 {snapshot_display_label(current_snapshot)} 对比 "
             f"{snapshot_display_label(prior_snapshot)}；按市值变化排序，估算净配置变化已扣除当前时点本月综合收益。"
         )
         st.dataframe(theme.style_table(styled), **theme.TABLE_OPTIONS, key=table_key)
+
+    render_detail(f"较对比数据时点变化（{len(changes):,} 行）", draw_manager_changes, key=f"detail-{table_key}")
 
 
 def render_manager_asset_contribution_chart(
@@ -3995,7 +4014,8 @@ def render_manager_exited_holdings(
 ) -> None:
     if exited_holdings.empty:
         return
-    with st.expander(f"本月完全退出资产（{len(exited_holdings):,} 项）", expanded=False):
+
+    def draw_exits():
         st.caption(
             f"以下资产在当前时点市值已归零，因此不进入持仓面积图；"
             f"仍按 {prior_snapshot} 月末市值保留在减持复盘中。"
@@ -4020,6 +4040,8 @@ def render_manager_exited_holdings(
             key=table_key,
         )
 
+    render_detail(f"本月完全退出资产（{len(exited_holdings):,} 项）", draw_exits, key=f"detail-{table_key}")
+
 
 def render_manager_attribution_tab(
     attribution_rows: pd.DataFrame,
@@ -4036,11 +4058,6 @@ def render_manager_attribution_tab(
         st.info(f"当前时点暂无{board}经理或受托方可供归因。")
         return
 
-    period = MANAGER_ATTRIBUTION_PERIODS[period_choice]
-    income_metric = str(period["income"])
-    return_metric = str(period["return"])
-    short_label = str(period["short_label"])
-    capital_metric = "avg_capital_ytd" if period_choice == YEAR_TO_DATE_MODE else "avg_capital_mtd"
     changes = manager_attribution_change_summary(
         attribution_rows,
         current_snapshot,
@@ -4063,16 +4080,37 @@ def render_manager_attribution_tab(
             table_key=f"manager-attribution-comparison-{board}",
         )
 
-    entity_labels = manager_attribution_entity_labels(summary)
-    entity_options = summary["attribution_entity_id"].astype(str).tolist()
     state_suffix = "fixed" if board == ATTRIBUTION_BOARD_FIXED else "equity"
-    primary_key = f"manager-attribution-primary-{state_suffix}"
     render_position_peer_comparison(
         attribution_rows, current_snapshot, board, include_interim, state_suffix,
         period="ytd" if period_choice == YEAR_TO_DATE_MODE else "mtd",
         view_choice=trend_view,
     )
 
+    render_manager_entity(
+        attribution_rows, current_snapshot, prior_snapshot, board, period_choice, state_suffix, summary, changes
+    )
+
+
+@review_fragment
+def render_manager_entity(
+    attribution_rows: pd.DataFrame,
+    current_snapshot: str,
+    prior_snapshot: str,
+    board: str,
+    period_choice: str,
+    state_suffix: str,
+    summary: pd.DataFrame,
+    changes: pd.DataFrame,
+) -> None:
+    period = MANAGER_ATTRIBUTION_PERIODS[period_choice]
+    income_metric = str(period["income"])
+    return_metric = str(period["return"])
+    short_label = str(period["short_label"])
+    capital_metric = "avg_capital_ytd" if period_choice == YEAR_TO_DATE_MODE else "avg_capital_mtd"
+    entity_labels = manager_attribution_entity_labels(summary)
+    entity_options = summary["attribution_entity_id"].astype(str).tolist()
+    primary_key = f"manager-attribution-primary-{state_suffix}"
     st.markdown("#### 单一主体观察")
     income_values = pd.to_numeric(summary[income_metric], errors="coerce")
     default_primary = (
@@ -4178,7 +4216,8 @@ def render_manager_asset_details(
     period_choice: str,
     table_key: str,
 ) -> None:
-    with st.expander(f"资产明细（{len(asset_detail):,} 条）", expanded=False):
+
+    def draw_assets():
         if len(asset_detail) > 500:
             st.caption(f"资产明细共 {len(asset_detail):,} 条，按当前市值排序展示前 500 条。")
         detail_metric_columns = (
@@ -4206,9 +4245,12 @@ def render_manager_asset_details(
             key=table_key,
         )
 
+    render_detail(f"资产明细（{len(asset_detail):,} 条）", draw_assets, key=f"detail-{table_key}")
 
+
+@review_fragment
 def render_manager_attribution_dashboard(
-    data: pd.DataFrame,
+    attribution_rows: pd.DataFrame,
     current_snapshot: str,
     comparison_mode: str = MONTH_REVIEW_MODE,
     baseline_snapshot: str | None = None,
@@ -4220,11 +4262,10 @@ def render_manager_attribution_dashboard(
         horizontal=True,
         key="manager-attribution-board",
     )
-    attribution_rows = build_manager_attribution_rows(data)
     if board == ATTRIBUTION_BOARD_EQUITY and comparison_mode == YEAR_TO_DATE_MODE:
-        render_outsourced_funding_note(attribution_rows, current_snapshot)
+        render_outsourced_funding_note(attribution_rows, current_snapshot, key="detail-funding-manager")
     if baseline_snapshot is None:
-        prior_candidates = previous_official_snapshots(data, current_snapshot)
+        prior_candidates = previous_official_snapshots(attribution_rows, current_snapshot)
         prior_snapshot = prior_candidates[-1] if prior_candidates else ""
     else:
         prior_snapshot = str(baseline_snapshot)
@@ -4285,10 +4326,11 @@ def main() -> None:
     )
 
     source_signature = data_source_signature(DATA_DIR)
-    data, validation, errors = cached_load(
+    st.session_state["review_source_signature"] = source_signature
+    data, validation, errors, attribution_columns = cached_load(
         str(DATA_DIR),
         DATA_SCHEMA_VERSION,
-        STRATEGY_CLASSIFICATION_VERSION,
+        review_cache.CALCULATION_REVISION,
         source_signature,
     )
     runtime_missing_columns = missing_runtime_columns(data)
@@ -4301,17 +4343,17 @@ def main() -> None:
         st.header("数据与筛选")
         with st.expander("数据源", expanded=False):
             st.write(f"数据目录：`{DATA_DIR}`")
-        if st.button("刷新数据"):
-            cached_load.clear()
-            st.rerun()
+        st.button("刷新数据", on_click=cached_load.clear)
 
     if errors:
         st.error("数据校验未通过，已停止分析。")
         for error in errors:
             st.write(f"- {error}")
         if not validation.empty:
-            with st.expander(f"数据校验明细（{len(validation):,} 行）", expanded=False):
+            def draw_validation_errors():
                 st.dataframe(format_table(validation, precision="source"), **theme.TABLE_OPTIONS)
+
+            render_detail(f"数据校验明细（{len(validation):,} 行）", draw_validation_errors, key="detail-errors")
         st.stop()
 
     if runtime_missing_columns:
@@ -4510,7 +4552,6 @@ def main() -> None:
         "收益按正负着色，回购与融资单列为灰蓝。规模变化用深蓝（增加）与浅蓝（减少）表示。"
         f"本表不分账户，直接按投资品种汇总；股权/不动产相关品种用资产主题标明并强制纳入图表；右侧净规模变化 = 时点市值 - {scale_baseline_label} - {scale_income_label}，用于近似识别真实增减仓或资金进出。"
     )
-    asset_class_display = asset_class_summary.sort_values("comprehensive_income_mtd_current", ascending=False)
     asset_income_metric, asset_income_title, asset_income_value_title = income_chart_config(
         comparison_mode,
         "投资品种",
@@ -4551,7 +4592,9 @@ def main() -> None:
             label_order=asset_chart_labels,
             show_value_labels=True,
         )
-    with st.expander(f"投资品种规模与收益明细（{len(asset_class_display):,} 行）", expanded=False):
+
+    def draw_asset_class():
+        asset_class_display = asset_class_summary.sort_values("comprehensive_income_mtd_current", ascending=False)
         st.dataframe(
             format_table(
                 asset_class_display[
@@ -4574,6 +4617,8 @@ def main() -> None:
             ),
             **theme.TABLE_OPTIONS,
         )
+
+    render_detail(f"投资品种规模与收益明细（{len(asset_class_summary):,} 行）", draw_asset_class, key="detail-asset-class")
     render_asset_return_completion(data, current_month)
 
     st.divider()
@@ -4628,7 +4673,8 @@ def main() -> None:
 
     section_anchor("manager-attribution")
     st.subheader("投资经理 / 受托方归因")
-    render_manager_attribution_dashboard(data, current_month, comparison_mode, prior_month)
+    attribution_rows = review_cache.with_columns(data, attribution_columns)
+    render_manager_attribution_dashboard(attribution_rows, current_month, comparison_mode, prior_month)
 
     st.divider()
 
@@ -4637,7 +4683,6 @@ def main() -> None:
     show_block_note(
         f"左图为综合收益率，右图为财务收益率。虚线是公司成本率，柱色仅表示收益正负。收益率 = {period_label}收益 / {capital_label}。"
     )
-    account_display = account_summary.sort_values("full_market_value_delta", ascending=False)
     account_chart_labels = ordered_account_labels(account_summary["account_bucket"].tolist(), include_remaining=False)
 
     account_chart_cols = st.columns(2)
@@ -4677,7 +4722,9 @@ def main() -> None:
             threshold_color_value=EFFECTIVE_COST_RATE,
             show_value_labels=True,
         )
-    with st.expander(f"账户规模与收益明细（{len(account_display):,} 行）", expanded=False):
+
+    def draw_accounts():
+        account_display = account_summary.sort_values("full_market_value_delta", ascending=False)
         st.caption(
             "比较说明：以下三项为公司整体成本率，并非按账户拆分后的成本率。"
             "综合收益率 vs 资金成本率 3.41% 看监管 ALM 缺口；"
@@ -4705,6 +4752,8 @@ def main() -> None:
             **theme.TABLE_OPTIONS,
         )
 
+    render_detail(f"账户规模与收益明细（{len(account_summary):,} 行）", draw_accounts, key="detail-accounts")
+
     section_anchor("duration-overview")
     st.subheader("账户久期：市值加权久期")
     show_block_note(
@@ -4712,17 +4761,17 @@ def main() -> None:
         "仅纳入久期大于 0 且全价市值大于 0 的资产，并展示久期市值覆盖率。"
     )
     duration_summary = account_duration_summary(data, current_month)
-    duration_order = ordered_account_labels(duration_summary["account_bucket"].tolist())
-    duration_display = duration_summary.copy()
-    duration_display["_account_order"] = pd.Categorical(
-        duration_display["account_bucket"].astype(str),
-        categories=duration_order,
-        ordered=True,
-    )
-    duration_display = duration_display.sort_values("_account_order")
     render_duration_chart(duration_summary, comparison_mode)
-    if not duration_display.empty:
-        with st.expander(f"账户久期明细（{len(duration_display):,} 行）", expanded=False):
+    if not duration_summary.empty:
+        def draw_duration():
+            duration_order = ordered_account_labels(duration_summary["account_bucket"].tolist())
+            duration_display = duration_summary.copy()
+            duration_display["_account_order"] = pd.Categorical(
+                duration_display["account_bucket"].astype(str),
+                categories=duration_order,
+                ordered=True,
+            )
+            duration_display = duration_display.sort_values("_account_order")
             st.dataframe(
                 format_table(
                     duration_display[
@@ -4740,13 +4789,16 @@ def main() -> None:
                 **theme.TABLE_OPTIONS,
             )
 
+        render_detail(f"账户久期明细（{len(duration_summary):,} 行）", draw_duration, key="detail-duration")
+
     section_anchor("mandate-overview")
     mandate_summary = ensure_summary_columns(
         comparison_summary(data, current_month, prior_month, ["mandate_type"], comparison_mode),
         comparison_mode,
     )
-    mandate_display = mandate_summary.sort_values("full_market_value_delta", ascending=False)
-    with st.expander(f"委受托维度：规模变化与收益贡献（{len(mandate_display):,} 行）", expanded=False):
+
+    def draw_mandates():
+        mandate_display = mandate_summary.sort_values("full_market_value_delta", ascending=False)
         show_block_note(f"当前采用{comparison_mode}口径，展示各委受托关系的规模与收益变化，不受左侧筛选影响。")
         st.dataframe(
             format_table(
@@ -4769,6 +4821,8 @@ def main() -> None:
             **theme.TABLE_OPTIONS,
         )
 
+    render_detail(f"委受托维度：规模变化与收益贡献（{len(mandate_summary):,} 行）", draw_mandates, key="detail-mandates")
+
     section_anchor("account-class-breakdown")
     st.subheader("账户内品种拆解")
     show_block_note(f"本表用于回答选定账户的钱投向哪些品种，以及这些品种在{comparison_mode}口径下分别贡献或拖累了多少收益。")
@@ -4781,9 +4835,10 @@ def main() -> None:
     )
     if selected_account != ALL:
         class_summary = class_summary[class_summary["account_bucket"] == selected_account]
-    class_display = class_summary.sort_values("comprehensive_income_mtd_current", ascending=False)
     render_heatmap(class_summary, selected_account, comparison_mode)
-    with st.expander(f"账户内品种明细（{len(class_display):,} 行）", expanded=False):
+
+    def draw_account_classes():
+        class_display = class_summary.sort_values("comprehensive_income_mtd_current", ascending=False)
         st.dataframe(
             format_table(
                 class_display[
@@ -4805,6 +4860,8 @@ def main() -> None:
             **theme.TABLE_OPTIONS,
         )
 
+    render_detail(f"账户内品种明细（{len(class_summary):,} 行）", draw_account_classes, key="detail-account-classes")
+
     st.divider()
 
     section_anchor("quality-checks")
@@ -4813,7 +4870,8 @@ def main() -> None:
     render_quality_bar(quality)
 
     diff_table = income_diff_breakdown(current_slice, comparison_mode)
-    with st.expander(f"财务收益与综合收益差异（{len(diff_table):,} 行）", expanded=False):
+
+    def draw_income_diff():
         show_block_note(f"金额为当前数据时点源表逐行加总，采用{period_label}口径。")
         st.dataframe(
             diff_table.style.format({"金额(亿)": "{:+,.2f}"}, na_rep="—").map(
@@ -4822,9 +4880,13 @@ def main() -> None:
             **theme.TABLE_OPTIONS,
         )
 
-    with st.expander("源数据核对"):
+    render_detail(f"财务收益与综合收益差异（{len(diff_table):,} 行）", draw_income_diff, key="detail-income-diff")
+
+    def draw_validation():
         st.caption("源数据核对页保留 4 位小数，便于和原始宽表汇总结果复核。")
         st.dataframe(format_table(validation, precision="source"), **theme.TABLE_OPTIONS)
+
+    render_detail("源数据核对", draw_validation, key="detail-validation")
 
 
 if __name__ == "__main__":
