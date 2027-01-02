@@ -1,0 +1,85 @@
+[data-testid="stMain"] .st-key-fi-tools [role="radiogroup"] label { padding-inline: .42rem; }
+.fi-overview, .fi-scroll, .fi-risk {
+    container-type: inline-size;
+    background: var(--pf-paper);
+    border: 1px solid var(--pf-line);
+    border-radius: var(--pf-radius);
+    box-shadow: var(--pf-shadow);
+    color: var(--pf-navy);
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.45;
+}
+.fi-overview { border-top: 4px solid var(--pf-blue); padding: 17px 0; }
+.fi-kpis, .fi-legend {
+    display: grid;
+    grid-template-columns: repeat(4,minmax(0,1fr));
+    color: var(--pf-muted);
+    font-size: 13px;
+    row-gap: 15px;
+}
+.fi-kpis > div, .fi-legend > div { padding: 0 clamp(10px,2cqi,24px); }
+.fi-kpis > div + div { border-left: 1px solid var(--pf-line); }
+.fi-overview :is(strong,b), .fi-line b, .fi-risk b { color: var(--pf-navy); font-weight: 650; }
+.fi-kpis strong { display: block; font-size: clamp(21px,3.3cqi,30px); margin: 3px 0; }
+.fi-kpis b { font-size: 14px; }
+.fi-legend b { font-size: 18px; margin-right: 5px; }
+.fi-legend > div > div { margin-top: 3px; }
+.fi-stack { display: flex; gap: 2px; margin: 16px clamp(10px,2cqi,24px) 11px; height: 11px; border-radius: 4px; overflow: hidden; }
+.fi-stack:empty { height: 0; }
+.fi-dot { width: 10px; height: 10px; margin-right: 7px; display: inline-block; border-radius: 3px; flex: none; }
+.fi-overview .fi-positive, .fi-line .fi-positive { color: var(--pf-gain); }
+.fi-overview .fi-negative, .fi-line .fi-negative { color: var(--pf-loss); }
+.fi-risk { display: flex; flex-wrap: wrap; gap: 6px 18px; justify-content: space-between; padding: 11px 16px; margin-bottom: 8px; color: var(--pf-muted); }
+.fi-scroll { overflow-x: auto; }
+.fi-table { min-width: 701px; }
+.fi-line {
+    display: grid;
+    grid-template-columns: minmax(165px,1.65fr) repeat(2,minmax(84px,1.15fr)) repeat(4,minmax(86px,1fr));
+    align-items: center;
+    column-gap: 6px;
+    text-align: right;
+    border-bottom: 1px solid var(--pf-line);
+    padding: 8px 16px;
+    color: var(--pf-navy);
+    background: var(--pf-paper);
+    font-size: 14px;
+}
+.fi-line > :first-child { text-align: left; }
+.fi-name { display: flex; align-items: center; padding-left: 18px; overflow-wrap: anywhere; }
+.fi-table summary.fi-line { display: grid; cursor: pointer; list-style: none; }
+.fi-table summary::-webkit-details-marker { display: none; }
+.fi-table summary .fi-name { padding-left: 0; font-weight: 600; }
+.fi-table summary .fi-name::before {
+    content: ""; display: block; width: 7px; height: 7px; flex: none;
+    border: solid var(--pf-muted); border-width: 0 1.5px 1.5px 0;
+    margin: 0 10px 0 1px; transform: rotate(-45deg);
+}
+.fi-table details[open] summary .fi-name::before { transform: rotate(45deg); margin-top: -3px; }
+.fi-table .fi-child { background: #f7f9fc; font-size: 13px; color: var(--pf-muted); }
+.fi-table .fi-child .fi-name { padding-left: 35px; }
+.fi-table .fi-head, .fi-table .fi-total { background: var(--pf-tint); font-weight: 600; }
+.fi-table .fi-head { color: var(--pf-muted); font-size: 13px; }
+.fi-table .fi-line:not(.fi-head,.fi-total):hover { background: #eff5fb; }
+.fi-table > .fi-line:last-child { border-bottom: none; }
+.fi-share { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.fi-share > i { display: block; width: calc(100% - 60px); height: 6px; border-radius: 2px; background: #dfe8f1; }
+.fi-share i i { display: block; height: 100%; border-radius: 2px; }
+@container (max-width: 850px) {
+    .fi-line { font-size: 13px; padding: 8px 10px; }
+}
+@container (max-width: 745px) {
+    .fi-share { justify-content: flex-end; }
+    .fi-share > i { display: none; }
+}
+@container (max-width: 675px) {
+    .fi-kpis, .fi-legend { grid-template-columns: repeat(2,minmax(0,1fr)); }
+    .fi-kpis > div:nth-child(3) { border: none; }
+    .fi-legend b { font-size: 16px; }
+    .fi-line > .fi-name { position: sticky; left: -10px; background: inherit; }
+}
+@container (max-width: 365px) {
+    .fi-kpis, .fi-legend { font-size: 12px; }
+    .fi-kpis strong { font-size: 19px; }
+    .fi-legend b { font-size: 14px; }
+}

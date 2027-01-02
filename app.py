@@ -24,6 +24,8 @@ import portfolio_theme as theme
 from portfolio_ui import render_detail, review_fragment
 import equity_property
 import equity_property_view
+import fixed_income
+import fixed_income_view
 import qdii
 import qdii_view
 import manager_attribution as manager_attribution_module
@@ -55,6 +57,8 @@ importlib.reload(stock_industry_concentration_module)
 importlib.reload(stock_industry_view_module)
 importlib.reload(equity_property)
 importlib.reload(equity_property_view)
+importlib.reload(fixed_income)
+importlib.reload(fixed_income_view)
 importlib.reload(qdii)
 importlib.reload(qdii_view)
 render_stock_industry_concentration = stock_industry_view_module.render_stock_industry_concentration
@@ -885,6 +889,7 @@ def sidebar_nav() -> None:
         <a class="sidebar-nav-button" href="#overview">总体表现</a>
         <a class="sidebar-nav-button" href="#charts-overview">图表总览</a>
         <a class="sidebar-nav-button" href="#asset-class-overview">投资品种图表/表格</a>
+        <a class="sidebar-nav-button" href="#fixed-income">固收专项看板</a>
         <a class="sidebar-nav-button" href="#equity-property">股权与不动产</a>
         <a class="sidebar-nav-button" href="#equity-dashboard">股票专项看板</a>
         <a class="sidebar-nav-button" href="#company-stock-holdings">公司股票持仓排名</a>
@@ -4619,6 +4624,12 @@ def main() -> None:
 
     render_detail(f"投资品种规模与收益明细（{len(asset_class_summary):,} 行）", draw_asset_class, key="detail-asset-class")
     render_asset_return_completion(data, current_month)
+
+    st.divider()
+
+    section_anchor("fixed-income")
+    st.subheader("固收专项看板")
+    fixed_income_view.render_fixed_income(data, current_month, comparison_mode, prior_month)
 
     st.divider()
 
